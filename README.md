@@ -11,7 +11,7 @@ otomasyonu ve bir **AI mesaj asistanı** çalışacak. Asistana prompt injection
 | Hafta | Konu | Durum |
 |---|---|---|
 | 1 | Sertleştirilmiş n8n + Postgres kurulumu, SECURITY.md, Gitleaks (yerel + CI) | ✅ Tamamlandı |
-| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | ⏳ |
+| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | 🔄 Devam ediyor: randevu tablosu ve en az yetkili DB rolü hazır |
 | 3 | n8n AI Agent: mesaj asistanı (aciliyet sınıflandırma, en az yetkili araçlar, loglama) | ⏳ |
 | 4 | Saldırı testi: AI agent'a prompt injection, OWASP ZAP, Juice Shop'ta 5 güvenlik aracının karşılaştırması | ⏳ |
 | 5 | Sunum: mimari diyagram, ekran görüntüleri, sonuç tabloları | ⏳ |
@@ -33,9 +33,12 @@ git clone https://github.com/aycasuy/guvenli-n8n.git
 cd guvenli-n8n
 powershell -ExecutionPolicy Bypass -File scripts\new-env.ps1   # güçlü rastgele sırlarla .env üretir
 docker compose up -d
+powershell -ExecutionPolicy Bypass -File scripts\db-migrate.ps1  # randevu tablosu + en az yetkili DB kullanıcısı + yetki testleri
 ```
 
-Ardından http://localhost:5678 adresini aç ve sahip (owner) hesabını güçlü bir şifreyle oluştur.
+Ardından http://localhost:5678 adresini aç ve sahip (owner) hesabını güçlü bir şifreyle oluştur. Sonra Settings > Personal'dan 2FA'yı aç.
+
+> Not: `docker-compose.yml` proje adını sabit tutar (`name: n8n_proje`). Aynı bilgisayarda iki ayrı klonu aynı anda çalıştırmayın: ikisi de aynı veritabanı volume'unu kullanır.
 
 Sır taraması (yerelde, CI ile aynı Gitleaks sürümü):
 
@@ -60,8 +63,9 @@ Ayrıntılar, CVE → önlem eşleştirmesi ve doğrulama testleri için: **[SEC
 
 ```
 docker-compose.yml   n8n + Postgres, sertleştirme ayarları
-init-data.sh         Postgres'te yetkisiz uygulama kullanıcısı
-scripts/             .env üretici, yerel Gitleaks taraması
+init-data.sh         Postgres'te yetkisiz uygulama kullanıcısı (n8n'in kendisi için)
+db/                  randevu şeması (SQL); scripts\db-migrate.ps1 ile uygulanır
+scripts/             .env üretici, DB migration + yetki testleri, yerel Gitleaks taraması
 tools/               Python yardımcıları (Hafta 2+)
 SECURITY.md          tehdit modeli, CVE tablosu, doğrulama
 ```
