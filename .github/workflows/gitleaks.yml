@@ -1,0 +1,29 @@
+# Her push ve PR'da tüm git geçmişini sır sızıntısına karşı tarar.
+# Gitleaks resmi Docker imajı sabit sürümle çalıştırılır (yereldekiyle aynı sürüm).
+name: gitleaks
+
+on:
+  push:
+  pull_request:
+
+# En az yetki: iş akışı sadece repoyu okuyabilir.
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      # Tedarik zinciri güvenliği: action, değiştirilemeyen commit SHA'sı ile sabitlenir (v7.0.1).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0  # tüm geçmiş: eski commit'lere gömülmüş sırları da bul
+          persist-credentials: false
+
+      - name: Gitleaks
+        run: |
+          # safe.directory: konteynerdeki git, başka kullanıcıya ait klasörü reddetmesin
+          docker run --rm -v "$PWD:/repo" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /repo --redact --verbose --exit-code 1

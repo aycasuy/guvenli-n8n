@@ -1,0 +1,3 @@
+# Kabuk betikleri Linux konteynerinde çalışır: Windows'ta bile LF satır sonu kalsın.
+*.sh text eol=lf
+*.yml text eol=lf

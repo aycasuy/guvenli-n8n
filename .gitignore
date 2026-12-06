@@ -1,0 +1,25 @@
+# --- Sırlar: ASLA commit'lenmez ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# --- Yerel veri / yedekler ---
+data/
+backups/
+*.sql.gz
+
+# --- Araç çıktıları ---
+gitleaks-report*.json
+zap-report*
+
+# --- Editör / işletim sistemi ---
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# --- Claude Code yerel ayarları ---
+.claude/settings.local.json
