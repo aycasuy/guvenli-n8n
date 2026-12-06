@@ -81,6 +81,29 @@ Ayarların gerçekten uygulandığını aşağıdaki testlerle doğruladım:
 | Owner hesabında 2FA: çıkış yapıp tekrar giriş | Şifreden sonra TOTP kodu soruluyor ✅ |
 | Python task runner | Başlamadı ("Python 3 is missing"): Python Code node yüzeyi bu kurulumda kapalı |
 
+### Randevu verisi (Hafta 2)
+Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum: `scripts\db-migrate.ps1`.
+
+- **Ayrı şema ve en az yetkili rol:** n8n akışları veritabanına `klinik_app` ile bağlanır. Bu rol n8n'in iç tablolarını (kullanıcılar, şifreli credential'lar) **göremez**. Akışta SQL injection olsa bile saldırgan sadece randevu tablosuna erişebilir.
+- **Silme yetkisi yok.** İptal, durumun `iptal` yapılmasıyla olur. Güncelleme sadece `durum` ve `hatirlatma_gonderildi` sütunlarında açık (ad, telefon ve zaman sonradan değiştirilemez).
+- **Kurallar veritabanında da var (son savunma hattı):** telefon biçimi (`+905xxxxxxxxx`), mesai saati (Pzt–Cmt 09:00–17:30, İstanbul), 30 dakikalık slot, KVKK onayı zorunlu.
+- **Çift randevu engeli bir UNIQUE index ile:** n8n'de "önce boş mu bak, sonra yaz" yöntemi aynı anda gelen iki istekte (race condition) ikisini de geçirir. Veritabanı kısıtı bunu atomik olarak engeller. İptal edilen slot tekrar alınabilir (partial index).
+- **Minimum kişisel veri:** ad, telefon, isteğe bağlı e-posta. TC kimlik, adres ve doğum tarihi tutulmuyor.
+- **Tahmin edilemez takip kodu (UUID):** Dışarıya sıralı `id` değil `takip_kodu` gösterilir. Böylece numarayı bir artırarak başkasının randevusuna ulaşmak (IDOR) zorlaşır.
+- `klinik_app` için `statement_timeout=5s` ve en fazla 10 bağlantı (kaynak tüketme saldırılarına karşı).
+- ⚠️ **Hata mesajları kişisel veri içerir:** Postgres kısıt hataları satırın tamamını (telefon dahil) `DETAIL` alanında döner. Akış bu hataları kullanıcıya **aynen dönmemeli**; sade bir mesaja çevirmeli (Akış 1'de uygulanacak).
+
+**Doğrulama (2026-12-06):**
+
+| Test (`klinik_app` olarak) | Sonuç |
+|---|---|
+| `public."user"` ve `public.credentials_entity` okuma | permission denied ✅ |
+| Randevu silme / telefon değiştirme / tablo silme | permission denied ✅ |
+| Yanlış şifreyle bağlantı | password authentication failed ✅ |
+| Aynı slota ikinci aktif randevu | unique constraint ihlali ✅ |
+| Pazar günü / 18:00 / 10:15 / `0532...` telefon / KVKK onayı yok | ilgili CHECK kısıtı ihlali ✅ |
+| İptal edilen slotun tekrar alınması | çalışıyor ✅ |
+
 ### Hesap
 - Tek kullanıcı (owner), güçlü ve benzersiz bir şifreyle.
 - **2FA (TOTP) etkin:** Settings > Personal > Two-factor authentication. Community Edition 3.4.4'te mevcut olduğu doğrulandı (2026-12-06): çıkış yapıp tekrar girişte şifreden sonra doğrulama kodu soruluyor.
