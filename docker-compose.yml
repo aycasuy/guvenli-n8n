@@ -2,6 +2,9 @@
 # Ayar adları n8n resmi dokümanından doğrulandı (2026-12-06, n8n 3.4.4).
 # Gerekçeler ve CVE eşleştirmesi: SECURITY.md
 
+# Proje adı sabit: volume adları (n8n_proje_db_data vb.) klasör adına/yerine bağlı kalmaz.
+name: n8n_proje
+
 services:
   postgres:
     # Sabit sürüm: "latest" beklenmedik major yükseltme yapabilir.

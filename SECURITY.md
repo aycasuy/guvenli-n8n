@@ -92,6 +92,7 @@ Ayarların gerçekten uygulandığını aşağıdaki testlerle doğruladım:
 - **Task runner "internal" modunda:** Dokümana göre bu mod kullanımdan kaldırılacak. Daha güçlü izolasyon için ayrı `n8nio/runners` konteyneriyle "external" moda geçmek ileriki bir adım.
 - **Webhook kimlik doğrulama** Hafta 2'de akış tasarımıyla birlikte eklenecek.
 - **Yedekleme** (pg_dump + şifreleme anahtarı) henüz yok.
+- **`.env` kısa süre OneDrive'da kaldı:** Proje ilk gün OneDrive'a senkronize olan bir klasördeydi. Bu yüzden `.env` birkaç saat boyunca Microsoft bulutuna kopyalanmış olabilir. Proje 2026-12-06'da senkronize olmayan `C:\projeler\` klasörüne taşındı. Kalan risk düşük (hesap 2FA'lı, servis sadece localhost'ta). Sırların yenilenmesi (rotation) ertelendi: `N8N_ENCRYPTION_KEY`'i değiştirmek, owner hesabındaki şifreli 2FA sırrını da okunamaz hale getirir.
 - Bu tablo GitHub advisory listesinin yalnızca ilk sayfasına ve NVD kayıtlarına dayanıyor. Eksiksiz bir CVE envanteri değildir.
 
 ## Kaynaklar
