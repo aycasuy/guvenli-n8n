@@ -85,24 +85,38 @@ Ayarların gerçekten uygulandığını aşağıdaki testlerle doğruladım:
 Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum: `scripts\db-migrate.ps1`.
 
 - **Ayrı şema ve en az yetkili rol:** n8n akışları veritabanına `klinik_app` ile bağlanır. Bu rol n8n'in iç tablolarını (kullanıcılar, şifreli credential'lar) **göremez**. Akışta SQL injection olsa bile saldırgan sadece randevu tablosuna erişebilir.
-- **Silme yetkisi yok.** İptal, durumun `iptal` yapılmasıyla olur. Güncelleme sadece `durum` ve `hatirlatma_gonderildi` sütunlarında açık (ad, telefon ve zaman sonradan değiştirilemez).
+- **Sütun seviyesinde yetki:**
+  - `INSERT` sadece sözleşmedeki 8 alana açık. `durum`, `takip_kodu`, `olusturuldu` ve `hatirlatma_gonderildi` veritabanında belirlenir. Böylece mass assignment'a karşı uygulamadaki kontrolün yanında veritabanında ikinci bir kilit var.
+  - `UPDATE` sadece `durum` ve `hatirlatma_gonderildi` sütunlarında açık. Ad, telefon ve zaman sonradan değiştirilemez.
+  - **Silme yetkisi yok.** İptal, durumun `iptal` yapılmasıyla olur.
+- **Önce sıfırla, sonra ver:** Migration her çalıştığında `klinik_app`'in tablo ve şema yetkilerini önce tamamen geri alır, sonra sadece gerekenleri verir. Elle eklenmiş fazladan bir yetki bir sonraki çalıştırmada temizlenir.
+- **Varsayılan PUBLIC yetkileri kapalı:** Postgres'te varsayılan olarak herkes her veritabanına bağlanabilir ve geçici tablo açabilir. `n8n`, `postgres` ve `template1` veritabanlarında bu kaldırıldı; `klinik_app` sadece `n8n` veritabanına bağlanabilir.
 - **Kurallar veritabanında da var (son savunma hattı):** telefon biçimi (`+905xxxxxxxxx`), mesai saati (Pzt–Cmt 09:00–17:30, İstanbul), 30 dakikalık slot, KVKK onayı zorunlu.
 - **Çift randevu engeli bir UNIQUE index ile:** n8n'de "önce boş mu bak, sonra yaz" yöntemi aynı anda gelen iki istekte (race condition) ikisini de geçirir. Veritabanı kısıtı bunu atomik olarak engeller. İptal edilen slot tekrar alınabilir (partial index).
 - **Minimum kişisel veri:** ad, telefon, isteğe bağlı e-posta. TC kimlik, adres ve doğum tarihi tutulmuyor.
 - **Tahmin edilemez takip kodu (UUID):** Dışarıya sıralı `id` değil `takip_kodu` gösterilir. Böylece numarayı bir artırarak başkasının randevusuna ulaşmak (IDOR) zorlaşır.
-- `klinik_app` için `statement_timeout=5s` ve en fazla 10 bağlantı (kaynak tüketme saldırılarına karşı).
+- **Bağlantı sınırı:** `klinik_app` en fazla 10 bağlantı açabilir. Bu sunucu tarafında zorlanır.
+- **Sorgu süresi sınırı:** `statement_timeout=5s` sadece akışlardaki **kazara** takılan sorgulara karşıdır, **güvenlik sınırı değildir**. Postgres'te her rol kendi oturum ayarını değiştirebilir; SQL injection yapabilen bir saldırgan `SET statement_timeout = 0` diyebilir.
 - ⚠️ **Hata mesajları kişisel veri içerir:** Postgres kısıt hataları satırın tamamını (telefon dahil) `DETAIL` alanında döner. Akış bu hataları kullanıcıya **aynen dönmemeli**; sade bir mesaja çevirmeli (Akış 1'de uygulanacak).
 
-**Doğrulama (2026-12-06):**
+**Kalan riskler (bilerek kabul edilen):**
+- **Kendi şifresini değiştirme:** `klinik_app` kendi şifresini değiştirebilir (Postgres'te her rol yapabilir). SQL injection ile n8n'in bağlantısı kilitlenebilir; bu bir hizmet kesintisi riskidir. Asıl savunma, akışlarda SQL injection olmamasıdır (parametreli sorgular, Hafta 2 akışları).
+- **Saat dilimi farkı:** Python sabit UTC+3 kullanıyor, veritabanı `Europe/Istanbul`. Türkiye yaz saatine dönerse ikisi ayrışır.
 
-| Test (`klinik_app` olarak) | Sonuç |
-|---|---|
-| `public."user"` ve `public.credentials_entity` okuma | permission denied ✅ |
-| Randevu silme / telefon değiştirme / tablo silme | permission denied ✅ |
-| Yanlış şifreyle bağlantı | password authentication failed ✅ |
-| Aynı slota ikinci aktif randevu | unique constraint ihlali ✅ |
-| Pazar günü / 18:00 / 10:15 / `0532...` telefon / KVKK onayı yok | ilgili CHECK kısıtı ihlali ✅ |
-| İptal edilen slotun tekrar alınması | çalışıyor ✅ |
+**Doğrulama:** `scripts\db-migrate.ps1` her çalıştığında 17 testi **otomatik** çalıştırır ve beklenmeyen bir sonuçta hata koduyla çıkar. Testlerin tamamı `BEGIN … ROLLBACK` içinde çalışır; yetki yanlışlıkla açılmış olsa bile kalıcı değişiklik olmaz.
+- Testin gerçekten hata yakaladığı da doğrulandı: `GRANT DELETE` elle verildiğinde test "beklenen=RED gelen=IZIN" deyip başarısız oldu. (Migration'a "önce sıfırla" adımı bu deneme sonucunda eklendi.)
+
+| Test (`klinik_app` olarak) | Beklenen | Sonuç (2026-12-07) |
+|---|---|---|
+| `public."user"` ve `public.credentials_entity` okuma | red | ✅ |
+| Randevu silme, telefon değiştirme, tablo silme, sütun ekleme | red | ✅ |
+| `klinik` şemasında tablo oluşturma, geçici tablo oluşturma | red | ✅ |
+| INSERT ile `durum` ya da `takip_kodu` belirleme | red | ✅ |
+| Randevu okuma, sözleşme alanlarıyla ekleme, iptal etme | izin | ✅ |
+| Yanlış şifreyle bağlantı, `postgres` veritabanına bağlantı | red | ✅ |
+| `klinik_app` ve `n8n_app` kendi veritabanına bağlantı | izin | ✅ |
+
+Tablo kuralları (çift randevu, Pazar, mesai dışı, slot dışı, telefon, KVKK) `tools/tests/test_entegrasyon_db.py` ile gerçek veritabanına karşı test edilir. Bu testler Python kurallarının kabul ettiği her verinin veritabanından da geçtiğini doğrular.
 
 ### Hesap
 - Tek kullanıcı (owner), güçlü ve benzersiz bir şifreyle.

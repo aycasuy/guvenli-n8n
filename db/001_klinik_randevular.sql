@@ -91,17 +91,38 @@ ALTER ROLE klinik_app PASSWORD :'klinik_pass';
 
 -- n8n'in iç tabloları (public şeması) n8n_app'e aittir ve kimseye yetki verilmemiştir;
 -- klinik_app'e de vermiyoruz. Bunu scripts\db-migrate.ps1 sonunda test ediyoruz.
+
+-- Postgres varsayılanı: PUBLIC (herkes) her veritabanına bağlanabilir ve geçici tablo
+-- açabilir. Bunu kapatıp bağlantı hakkını sadece gereken rollere veriyoruz.
+-- (Superuser ve n8n_app'in DB üzerindeki ALL yetkisi init-data.sh'den gelir.)
+SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', current_database())
+\gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO klinik_app', current_database())
 \gexec
+REVOKE CONNECT, TEMPORARY ON DATABASE postgres FROM PUBLIC;
+REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
+
+-- Önce sıfırla, sonra sadece gerekenleri ver: elle eklenmiş fazladan bir yetki
+-- (ör. GRANT DELETE) her migration çalıştırmasında temizlenir.
+REVOKE ALL ON klinik.randevular FROM klinik_app;
+REVOKE ALL ON SCHEMA klinik FROM klinik_app;
+
 GRANT USAGE ON SCHEMA klinik TO klinik_app;
--- Okuma ve ekleme: VAR. Silme, tablo değiştirme: YOK.
-GRANT SELECT, INSERT ON klinik.randevular TO klinik_app;
--- Güncelleme sadece iki sütunda (ad/telefon/zaman sonradan değiştirilemez):
+GRANT SELECT ON klinik.randevular TO klinik_app;
+-- Ekleme SADECE sözleşmedeki alanlara (docs/randevu-api.md). durum, takip_kodu,
+-- olusturuldu, hatirlatma_gonderildi veritabanında belirlenir; istemci/akış yazamaz
+-- (mass assignment'a karşı veritabanı seviyesinde ikinci kilit).
+REVOKE INSERT ON klinik.randevular FROM klinik_app;
+GRANT INSERT (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, sebep, randevu_zamani, kvkk_onay)
+    ON klinik.randevular TO klinik_app;
+-- Güncelleme sadece iki sütunda (ad/telefon/zaman sonradan değiştirilemez). Silme YOK.
 GRANT UPDATE (durum, hatirlatma_gonderildi) ON klinik.randevular TO klinik_app;
 
 ALTER ROLE klinik_app SET search_path = klinik;
--- Takılı kalan/çok uzun sorgular bağlantıyı tutmasın.
+-- Akışlardaki kazara uzun/takılı sorgulara karşı. DİKKAT: bu bir güvenlik sınırı
+-- DEĞİLDİR; Postgres'te her rol kendi oturum ayarını (SET statement_timeout) değiştirebilir.
 ALTER ROLE klinik_app SET statement_timeout = '5s';
+-- Bu ise sunucu tarafında zorlanır (rolün kendisi değiştiremez).
 ALTER ROLE klinik_app CONNECTION LIMIT 10;
 
 COMMIT;

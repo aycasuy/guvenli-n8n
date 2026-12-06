@@ -1,17 +1,47 @@
 # tools/
 
-Projenin Python yardımcı betikleri. Python 3.10+ gerekir.
+Projenin Python yardımcıları. **Python 3.11+** gerekir: `datetime.fromisoformat`'ın davranışı 3.10'da farklı.
 
-| Betik | Hafta | Ne yapar |
+| Dosya | Hafta | Ne yapar |
 |---|---|---|
-| `fake_data.py` | 2 | Sahte ama gerçekçi randevu verisi üretir (geçerli, iptal ve hatalı girişler) ve webhook'a test isteği atar |
+| `randevu_kurallari.py` | 2 | Webhook sözleşmesinin ([docs/randevu-api.md](../docs/randevu-api.md)) Python karşılığı. Testler bunu "doğru cevap" olarak kullanır. |
+| `fake_data.py` | 2 | Sahte ama gerçekçi randevu verisi üretir: geçerli kayıtlar, 40 farklı hatalı senaryo, çift randevular ve iptaller. Webhook'a gönderip yanıtları karşılaştırabilir. |
 | `compare_results.py` | 4 | Güvenlik araçlarının çıktılarını (JSON/SARIF) okuyup Markdown karşılaştırma tablosu üretir |
 
-Kurulum (betikler eklendikçe):
+## Kurulum
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r tools\requirements.txt
-pytest
+py -3.11 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r tools\requirements.txt   # sadece pytest; fake_data.py bağımlılıksız
 ```
+
+## Kullanım
+
+```powershell
+# 50 geçerli + 40 hatalı + 3 çift randevu vakası
+.venv\Scripts\python.exe tools\fake_data.py uret --adet 50 --cikti data\vakalar.json
+
+# Webhook'a gönder ve beklenen/gelen yanıtları karşılaştır (Akış 1 hazır olunca)
+$env:RANDEVU_WEBHOOK_TOKEN = "<token>"      # komut satırına argüman olarak YAZILMAZ
+.venv\Scripts\python.exe tools\fake_data.py gonder --girdi data\vakalar.json --url http://localhost:5678/webhook/randevu
+
+# Veritabanını hatırlatma akışı testi için doldur (ilk randevular yarına, %20'si iptal)
+.venv\Scripts\python.exe tools\fake_data.py sql --adet 30 --iptal-orani 0.2 --cikti data\seed.sql
+```
+
+- **Göndermeden hemen önce yeniden üretin.** Vakalar üretildikleri ana göre geçerlidir; ilk slot ertesi gün 09:00'dır. Ertesi gün aynı dosyayı göndermek geçerli vakaları `GECMIS_TARIH` yapar. Aynı dosyayı ikinci kez göndermek de `SLOT_DOLU` yapar. Yeni deneme için farklı `--tohum` kullanın.
+- `gonder` güvenlik önlemleri:
+  - Sadece localhost'a gönderir; başka adres için `--uzak-izin` gerekir.
+  - HTTP yönlendirmelerini izlemez ve sistem proxy'sini kullanmaz, böylece token başka bir adrese sızamaz.
+  - Token'ı hiçbir çıktıda göstermez.
+- Üretilen veriler uydurmadır. E-postalar `.test` alan adındadır (gerçekte var olamaz). Telefonlar rastgeledir ve gerçek bir kişiye ait olabilir, bu yüzden hatırlatma akışı gerçek SMS göndermez.
+
+## Testler
+
+```powershell
+.venv\Scripts\python.exe -m pytest                                    # birim testleri (~450)
+$env:ENTEGRASYON = "1"; .venv\Scripts\python.exe -m pytest -m entegrasyon   # gerçek Postgres'e karşı
+```
+
+- **Birim testleri:** Her senaryo haftanın 7 günü × 4 farklı saat için çalışır. Böylece "yarın Pazar mı" gibi tarih sınırı hataları yakalanır.
+- **Entegrasyon testleri:** Python'un geçerli dediği her verinin gerçek veritabanından da geçtiğini doğrular. Hepsi `ROLLBACK` ile geri alınır, tabloya kalıcı bir şey yazılmaz.

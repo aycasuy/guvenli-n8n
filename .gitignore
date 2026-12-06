@@ -19,6 +19,7 @@ zap-report*
 __pycache__/
 *.pyc
 .pytest_cache/
+.pytest_tmp/
 
 # --- Editör / işletim sistemi ---
 .vscode/

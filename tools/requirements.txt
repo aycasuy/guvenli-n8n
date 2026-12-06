@@ -1,0 +1,3 @@
+# fake_data.py çalışmak için hiçbir pakete ihtiyaç duymaz (sadece standart kütüphane).
+# Aşağıdakiler sadece testler içindir. Sürümler sabit: habersiz güncelleme olmasın.
+pytest==9.2.0
