@@ -2,6 +2,7 @@
 # Değerleri ekrana BASMAZ. Var olan .env'nin üzerine yazmaz.
 # Kullanım (proje kökünde):  powershell -ExecutionPolicy Bypass -File scripts\new-env.ps1
 
+$ErrorActionPreference = 'Stop'  # .env.example okunamazsa boş .env yazıp "başarılı" demesin
 $root = Split-Path -Parent $PSScriptRoot
 $envPath = Join-Path $root '.env'
 $examplePath = Join-Path $root '.env.example'
