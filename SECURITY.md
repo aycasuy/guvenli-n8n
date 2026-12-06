@@ -78,11 +78,14 @@ Ayarların gerçekten uygulandığını aşağıdaki testlerle doğruladım:
 | n8n'in Postgres'e hangi kullanıcıyla bağlandığı (`pg_stat_activity`) | `n8n_app`, superuser **değil** ✅ |
 | Postgres konteynerinden internete çıkış (`wget http://1.1.1.1`) | `Network unreachable` ✅ |
 | `NODES_EXCLUDE` içindeki adlar imajdaki gerçek node'larla eşleşiyor mu | executeCommand, ssh, localFileTrigger, readWriteFile, git: dosyaları mevcut, adlar doğru ✅ |
+| Owner hesabında 2FA: çıkış yapıp tekrar giriş | Şifreden sonra TOTP kodu soruluyor ✅ |
 | Python task runner | Başlamadı ("Python 3 is missing"): Python Code node yüzeyi bu kurulumda kapalı |
 
 ### Hesap
 - Tek kullanıcı (owner), güçlü ve benzersiz bir şifreyle.
-- 2FA: Ayarlar > Personal > Two-factor authentication ile etkinleştirilir. *(Community sürümünde mevcut olup olmadığı kurulumda doğrulanacak.)*
+- **2FA (TOTP) etkin:** Settings > Personal > Two-factor authentication. Community Edition 3.4.4'te mevcut olduğu doğrulandı (2026-12-06): çıkış yapıp tekrar girişte şifreden sonra doğrulama kodu soruluyor.
+- Kurulumda mail sunucusu (SMTP) yok. Bu yüzden "şifremi unuttum" akışı çalışmaz ve hesap kurtarma 2FA kurtarma kodlarıyla yapılır. Kodlar şifre yöneticisinde saklanır.
+- Owner hesabında gerçek kişisel veri kullanılmaz (demo ad/e-posta).
 
 ## Bilinen sınırlar / sonraki adımlar
 - **HTTP (TLS yok):** Sadece localhost'ta kabul edilebilir. Dışarı açılırsa reverse proxy (Caddy/Traefik) ile HTTPS zorunlu.
