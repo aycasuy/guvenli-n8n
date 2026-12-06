@@ -1,44 +1,70 @@
-# Güvenli n8n: Sertleştirilmiş Kurulum + Veteriner Randevu Demosu
+# Güvenli n8n: Sertleştirilmiş Kurulum + Veteriner Randevu Otomasyonu + AI Agent
 
-n8n otomasyon platformunu, 2025–2026'da çıkan kritik açıklar (ör. **CVE-2026-21858 "Ni8mare"**, CVE-2025-68613)
-göz önünde bulundurarak sertleştirilmiş şekilde kuran bir portfolyo projesi. Kurulumun üzerinde bir veteriner kliniği
-randevu sistemi demosu çalışır.
+Bu portfolyo projesi n8n otomasyon platformunu sertleştirilmiş şekilde kuruyor. Kurulum, 2025–2026'da çıkan kritik açıklar
+(ör. **CVE-2026-21858 "Ni8mare"**, CVE-2025-68613) göz önünde bulundurularak yapıldı. Üzerinde bir veteriner kliniği için randevu
+otomasyonu ve bir **AI mesaj asistanı** çalışacak. Asistana prompt injection saldırıları yapılıp sonuçları ölçülecek.
 
-> Durum: **Hafta 1: sertleştirilmiş kurulum** tamamlanıyor. Randevu akışları Hafta 2'de eklenecek.
+> **Devam eden proje.** Güncel durum aşağıdaki yol haritasında.
+
+## Yol haritası
+
+| Hafta | Konu | Durum |
+|---|---|---|
+| 1 | Sertleştirilmiş n8n + Postgres kurulumu, SECURITY.md, Gitleaks (yerel + CI) | ✅ Tamamlandı |
+| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | ⏳ |
+| 3 | n8n AI Agent: mesaj asistanı (aciliyet sınıflandırma, en az yetkili araçlar, loglama) | ⏳ |
+| 4 | Saldırı testi: AI agent'a prompt injection, OWASP ZAP, Juice Shop'ta 5 güvenlik aracının karşılaştırması | ⏳ |
+| 5 | Sunum: mimari diyagram, ekran görüntüleri, sonuç tabloları | ⏳ |
 
 ## Mimari (şimdilik)
 
 ```
   Tarayıcı ──► 127.0.0.1:5678 ──► [ n8n 3.4.4 ] ──(internal ağ)──► [ Postgres 18.7 ]
               (sadece bu bilgisayar)   │                       dışa kapalı, port yok
-                                       └──(egress ağ)──► dış API'ler (SMS vb., Hafta 2)
+                                       └──(egress ağ)──► dış API'ler (SMS, LLM: Hafta 2-3)
 ```
 
 ## Kurulum
 
-Gereksinimler: Docker Desktop, Git, PowerShell (Windows).
+Gereksinimler: Docker Desktop, Git, PowerShell (Windows). Hafta 2'den itibaren Python 3.10+.
 
 ```powershell
-git clone https://github.com/aycasuy/<repo-adi>.git
-cd <repo-adi>
+git clone https://github.com/aycasuy/guvenli-n8n.git
+cd guvenli-n8n
 powershell -ExecutionPolicy Bypass -File scripts\new-env.ps1   # güçlü rastgele sırlarla .env üretir
 docker compose up -d
 ```
 
 Ardından http://localhost:5678 adresini aç ve sahip (owner) hesabını güçlü bir şifreyle oluştur.
 
+Sır taraması (yerelde, CI ile aynı Gitleaks sürümü):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\gitleaks.ps1
+```
+
 ## Güvenlik
 
-Ayrıntılar ve CVE → önlem eşleştirmesi için: **[SECURITY.md](SECURITY.md)**
+Ayrıntılar, CVE → önlem eşleştirmesi ve doğrulama testleri için: **[SECURITY.md](SECURITY.md)**
 
 Özet:
 - Sabit imaj sürümleri, `latest` yok
-- Panel yalnızca localhost'ta, Postgres dış ağdan izole
+- Panel yalnızca localhost'ta (ağdan erişilemediği test edildi), Postgres dış ağdan izole
 - n8n veritabanına superuser olmayan bir kullanıcıyla bağlanır
-- Komut çalıştırma, disk, Git ve eski kod node'ları kapalı
+- Komut çalıştırma, disk erişimi, Git ve eski kod node'ları kapalı
 - Code node'dan ortam değişkenlerine erişim kapalı
 - Telemetri kapalı, Public API kapalı
-- Sırlar `.env` dosyasında (git dışı), Gitleaks yerelde ve CI'da
+- Sırlar `.env` dosyasında (git dışı), Gitleaks yerelde ve CI'da; CI'daki action commit SHA'sı ile sabitli
+
+## Proje yapısı
+
+```
+docker-compose.yml   n8n + Postgres, sertleştirme ayarları
+init-data.sh         Postgres'te yetkisiz uygulama kullanıcısı
+scripts/             .env üretici, yerel Gitleaks taraması
+tools/               Python yardımcıları (Hafta 2+)
+SECURITY.md          tehdit modeli, CVE tablosu, doğrulama
+```
 
 ## Lisans notu
 n8n, [Sustainable Use License](https://github.com/n8n-io/n8n/blob/master/LICENSE.md) ile lisanslıdır. Bu repo yalnızca kişisel ve portfolyo amaçlıdır.
