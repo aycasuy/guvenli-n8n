@@ -1,0 +1,104 @@
+# Güvenli n8n kurulumu: n8n + Postgres
+# Ayar adları n8n resmi dokümanından doğrulandı (2026-12-06, n8n 3.4.4).
+# Gerekçeler ve CVE eşleştirmesi: SECURITY.md
+
+services:
+  postgres:
+    # Sabit sürüm: "latest" beklenmedik major yükseltme yapabilir.
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_NON_ROOT_USER: ${POSTGRES_NON_ROOT_USER}
+      POSTGRES_NON_ROOT_PASSWORD: ${POSTGRES_NON_ROOT_PASSWORD}
+    volumes:
+      # Postgres 18+ imajı veriyi /var/lib/postgresql altında sürüme göre klasörler.
+      - db_data:/var/lib/postgresql
+      - ./init-data.sh:/docker-entrypoint-initdb.d/init-data.sh:ro
+    # Port DIŞARI açılmaz: sadece Docker iç ağından n8n erişir.
+    networks: [internal]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  n8n:
+    image: n8nio/n8n:3.4.4
+    restart: unless-stopped
+    ports:
+      # Sadece bu bilgisayardan erişilir (127.0.0.1). Ağdaki diğer cihazlar göremez.
+      - "127.0.0.1:5678:5678"
+    environment:
+      # --- Veritabanı: yetkisiz uygulama kullanıcısı ---
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB}
+      DB_POSTGRESDB_USER: ${POSTGRES_NON_ROOT_USER}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_NON_ROOT_PASSWORD}
+
+      # --- Şifreleme anahtarı: sabit ve gizli (.env) ---
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      # Ayar dosyası izinlerini 0600 yap (sadece sahibi okuyabilir).
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+
+      # --- Adres / saat dilimi ---
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      GENERIC_TIMEZONE: Europe/Istanbul
+      TZ: Europe/Istanbul
+
+      # --- Riskli node'ları kapat ---
+      # DİKKAT: NODES_EXCLUDE varsayılan listeyi DEĞİŞTİRİR; varsayılanlar da yazılmalı.
+      # executeCommand, ssh       : sunucuda komut çalıştırma
+      # localFileTrigger, readWriteFile : disk erişimi (Ni8mare zinciri dosya okumaya dayanıyordu)
+      # git                       : CVE-2026-21877 (Git node ile dosya yazıp RCE)
+      # function, functionItem, langchain code : GHSA-9p7v (ana süreçte kod çalıştırma)
+      NODES_EXCLUDE: '["n8n-nodes-base.executeCommand","n8n-nodes-base.ssh","n8n-nodes-base.localFileTrigger","n8n-nodes-base.readWriteFile","n8n-nodes-base.git","n8n-nodes-base.function","n8n-nodes-base.functionItem","@n8n/n8n-nodes-langchain.code"]'
+
+      # --- Code node / ifadelerden ortam değişkenlerine erişim kapalı ---
+      # (varsayılan zaten true; açıkça yazıyoruz ki biri yanlışlıkla açmasın)
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+      N8N_BLOCK_RUNNER_ENV_ACCESS: "true"
+
+      # --- Dosya erişimi: sadece tek klasör, n8n'in kendi dosyaları kapalı ---
+      N8N_RESTRICT_FILE_ACCESS_TO: /home/node/n8n-files
+      N8N_BLOCK_FILE_ACCESS_TO_N8N_FILES: "true"
+      N8N_GIT_NODE_DISABLE_BARE_REPOS: "true"
+
+      # --- Kullanılmayan yüzeyleri kapat ---
+      N8N_PUBLIC_API_DISABLED: "true"
+      N8N_PUBLIC_API_SWAGGERUI_DISABLED: "true"
+
+      # --- Telemetri ve dışarıya giden gereksiz bağlantılar ---
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_HIRING_BANNER_ENABLED: "false"
+      # Sürüm bildirimi BİLEREK açık: güvenlik yamalarını kaçırmamak için.
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "true"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks: [internal, egress]
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+networks:
+  # internal: dış dünyaya çıkışı olmayan ağ (Postgres burada izole).
+  internal:
+    internal: true
+  # egress: n8n'in dışarıya (ör. SMS API) çıkabilmesi ve port yayınlayabilmesi için.
+  egress:
+
+volumes:
+  db_data:
+  n8n_data:
