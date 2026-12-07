@@ -164,3 +164,39 @@ def test_seed_sql_calisir_ve_geri_alinir():
     assert "ERROR" not in cikti, cikti[:2000]
     m = re.search(r"SAYI\n(\d+)\|(\d+)", cikti)
     assert m and int(m.group(1)) >= 20 and int(m.group(2)) >= 1, cikti[:2000]
+
+
+def _akis_sorgusu(veri: dict) -> str:
+    """Akış 1'deki Postgres sorgusunu, $1..$8 yerine SQL metni koyarak döner."""
+    import json
+    akis = json.loads((KOK / "n8n" / "akis1_randevu.json").read_text(encoding="utf-8"))
+    [db] = [n for n in akis["nodes"] if n["name"] == "Randevu Kaydet"]
+    sorgu = db["parameters"]["query"]
+    for i, alan in reversed(list(enumerate(kural.ALANLAR, 1))):  # $8'den başla: $1, $10'u bozmasın
+        sorgu = sorgu.replace(f"${i}", fd.sql_metin(veri[alan]))
+    return sorgu
+
+
+def test_akis_sorgusu_randevu_ve_bildirimi_birlikte_yazar():
+    simdi = datetime.now(kural.ISTANBUL)
+    [vaka] = fd.vakalari_uret(1, 0, 7, simdi)[:1]
+    veri = kural.temizle(vaka.veri)
+    sorgu = _akis_sorgusu(veri)
+    sql = ["BEGIN;", "UPDATE klinik.randevular SET durum = 'iptal' WHERE durum = 'aktif';",
+           "\\echo SONUC ilk", sorgu,
+           "\\echo SONUC ikinci", sorgu,  # aynı slot: hiçbir şey yazılmamalı
+           "SELECT 'SAYI ' || count(*) FROM klinik.bildirimler b JOIN klinik.randevular r ON r.id = b.randevu_id"
+           f" WHERE r.durum = 'aktif' AND r.telefon = {fd.sql_metin(veri['telefon'])}"
+           f" AND r.randevu_zamani = {fd.sql_metin(veri['randevu_zamani'])}::timestamptz;",
+           "SELECT 'MESAJ ' || mesaj FROM klinik.bildirimler ORDER BY id DESC LIMIT 1;",
+           "ROLLBACK;"]
+    cikti = _psql("\n".join(sql))
+    satirlar = cikti.splitlines()
+    ilk = satirlar[satirlar.index("SONUC ilk") + 1]
+    assert re.fullmatch(r"[0-9a-f-]{36}", ilk), cikti           # takip kodu döndü
+    ikinci_sonrasi = satirlar[satirlar.index("SONUC ikinci") + 1]
+    assert ikinci_sonrasi.startswith("SAYI "), cikti            # ikinci komut satır döndürmedi
+    assert "SAYI 1" in satirlar, cikti                           # tam bir bildirim
+    mesaj = next(s for s in satirlar if s.startswith("MESAJ "))
+    assert veri["telefon"] not in mesaj and veri["sahip_adi"] not in mesaj
+    assert not veri["eposta"] or veri["eposta"] not in mesaj

@@ -14,13 +14,23 @@ DB_CRED = {"postgres": {"id": "8NFGGIwHbRITf2Ft", "name": "Klinik DB (klinik_app
 
 INSERT = """-- Sorgu metni sabit; değerler $1..$8 yer tutucularına node tarafından (pg-promise) kaçışlanarak
 -- yerleştirilir. Kullanıcı verisi SQL komutu olarak çalışamaz (SQL injection yok).
+-- Tek komut, iki kayıt (transactional outbox): randevu ve kliniğe "yeni randevu" bildirimi
+-- birlikte yazılır ya da hiçbiri yazılmaz (db/002_klinik_bildirimler.sql).
 -- ON CONFLICT DO NOTHING: slot doluysa hata yerine 0 satır döner, sonraki If 409 verir.
 -- Böylece Postgres hata metni (telefon dahil satırın tamamını içerir) hiçbir yere taşınmaz.
-INSERT INTO klinik.randevular
-  (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, sebep, randevu_zamani, kvkk_onay)
-VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8)
-ON CONFLICT DO NOTHING
-RETURNING takip_kodu;"""
+WITH yeni AS (
+  INSERT INTO klinik.randevular
+    (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, sebep, randevu_zamani, kvkk_onay)
+  VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8)
+  ON CONFLICT DO NOTHING
+  RETURNING id, takip_kodu
+)
+-- Mesaj metnini veritabanı şablondan üretir (trigger); akış sadece türü ve kanalı söyler.
+INSERT INTO klinik.bildirimler (randevu_id, tur, kanal)
+SELECT id, 'yeni_randevu', 'klinik' FROM yeni
+-- Sonuç tek sütun: takip_kodu. Komut en üstte INSERT olduğu için node 0 satırda
+-- {success: true} döner; "Slot Dolu mu?" bunu 409 sayar.
+RETURNING (SELECT y.takip_kodu FROM yeni y WHERE y.id = bildirimler.randevu_id) AS takip_kodu;"""
 
 PARAMS = ("={{ [ $json.veri.sahip_adi, $json.veri.telefon, $json.veri.eposta, $json.veri.hayvan_adi, "
           "$json.veri.hayvan_turu, $json.veri.sebep, $json.veri.randevu_zamani, $json.veri.kvkk_onay ] }}")

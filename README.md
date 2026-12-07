@@ -11,7 +11,7 @@ otomasyonu ve bir **AI mesaj asistanı** çalışacak. Asistana prompt injection
 | Hafta | Konu | Durum |
 |---|---|---|
 | 1 | Sertleştirilmiş n8n + Postgres kurulumu, SECURITY.md, Gitleaks (yerel + CI) | ✅ Tamamlandı |
-| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | 🔄 Devam ediyor: randevu webhook'u (Akış 1) çalışıyor ve 93/93 test vakasını geçiyor; en az yetkili DB rolü, Python sahte veri üretici + ~480 test hazır. Sırada: hatırlatma akışı ve form |
+| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | 🔄 Devam ediyor: randevu webhook'u (Akış 1) çalışıyor, kliniğe bildirimi aynı işlemde kuyruğa yazıyor ve 93/93 test vakasını geçiyor; en az yetkili DB rolü, Python sahte veri üretici + ~480 test hazır. Sırada: hatırlatma akışı ve form |
 | 3 | n8n AI Agent: mesaj asistanı (aciliyet sınıflandırma, en az yetkili araçlar, loglama) | ⏳ |
 | 4 | Saldırı testi: AI agent'a prompt injection, OWASP ZAP, Juice Shop'ta 5 güvenlik aracının karşılaştırması | ⏳ |
 | 5 | Sunum: mimari diyagram, ekran görüntüleri, sonuç tabloları | ⏳ |
