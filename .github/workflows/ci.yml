@@ -8,6 +8,7 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:   # GitHub arayüzünden elle çalıştırma
 
 # En az yetki: iş akışı sadece repoyu okuyabilir.
 permissions:
