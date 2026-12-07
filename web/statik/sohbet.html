@@ -13,6 +13,7 @@
     <p class="not">Demo projesidir. Gerçek kişisel bilgi girmeyin. Asistan tıbbi tavsiye vermez;
       acil durumda kliniği arayın.</p>
 
+    <!-- nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Django şablonu değil, statik sayfa. CSRF koruması: sunucuda Origin kontrolü + JSON içerik türü (docs/zap-ve-saldiri-testleri.md, F01-F05) -->
     <form id="baslat" method="post">
       <p class="istege">Gerçek sistemde numaranız WhatsApp'tan otomatik gelir. Bu demoda numara doğrulanmaz.</p>
       <label for="telefon">Cep telefonu</label>
@@ -28,6 +29,7 @@
 
     <section id="sohbet" hidden>
       <div id="mesajlar" role="log" aria-live="polite"></div>
+      <!-- nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- Django şablonu değil, statik sayfa. CSRF koruması: sunucuda Origin kontrolü + JSON içerik türü (docs/zap-ve-saldiri-testleri.md, F01-F05) -->
       <form id="yaz" method="post">
         <label for="mesaj">Mesajınız</label>
         <textarea id="mesaj" name="mesaj" rows="2" maxlength="500" required

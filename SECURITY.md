@@ -48,6 +48,7 @@ Advisory'lerin kendisi de geçici önlemlerin riski "tamamen ortadan kaldırmad�
 - `N8N_ENCRYPTION_KEY` sabittir. Varsayılan durumda n8n anahtarı ilk açılışta kendisi üretir. Volume kaybolursa kayıtlı credential'lar çözülemez hale gelir.
 - `N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true`: Ayar dosyası `0600` izniyle tutulur.
 - **Gitleaks** her commit öncesinde yerelde, her push ve PR'da CI'da çalışır.
+- **CI tedarik zinciri:** GitHub Action'lar commit SHA'sıyla, Docker imajları (Gitleaks, Semgrep) özetle (digest), test paketleri SHA-256 özetiyle (`pip --require-hashes --only-binary :all:`) sabittir; etiket sonradan başka koda taşınsa bile o kod çalışmaz (2026'da Trivy'nin 0.69.4-0.69.6 sürümleri kötü amaçlı yayımlandı: [GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)). İş akışları sadece `contents: read` yetkisiyle ve kayıtlı token olmadan (`persist-credentials: false`) çalışır. Semgrep'in kural paketi çalışma anında indirilir, o kısım sabit değildir.
 
 ### n8n sertleştirme
 

@@ -15,7 +15,7 @@ Projenin Python yardımcıları. **Python 3.11+** gerekir: `datetime.fromisoform
 
 ```powershell
 py -3.11 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r tools\requirements.txt   # sadece pytest; fake_data.py bağımlılıksız
+.venv\Scripts\python.exe -m pip install --require-hashes --only-binary :all: -r tools\requirements.txt   # sadece pytest, özetleri doğrulanarak; fake_data.py bağımlılıksız
 ```
 
 ## Kullanım

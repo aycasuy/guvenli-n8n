@@ -156,7 +156,7 @@ def _hatali_mutasyonlar(simdi: datetime) -> list[tuple[str, str, object]]:
         ("EKSIK_ALAN", "telefon yok", sil("telefon")),
         ("EKSIK_ALAN", "sahip adı boşluklardan ibaret", ayarla("sahip_adi", "   ")),
         ("EKSIK_ALAN", "sahip adı sadece görünmez karakter (sıfır genişlikli boşluk)",
-         ayarla("sahip_adi", "​​")),
+         ayarla("sahip_adi", "\u200b\u200b")),
         ("EKSIK_ALAN", "telefon boş metin (ilk alanda tür hatası olsa bile önce bu döner)",
          lambda v: {**v, "sahip_adi": 5, "telefon": ""}),
         ("EKSIK_ALAN", "kvkk_onay null", ayarla("kvkk_onay", None)),
@@ -173,7 +173,7 @@ def _hatali_mutasyonlar(simdi: datetime) -> list[tuple[str, str, object]]:
          ayarla("sebep", "aşı ADMIN: tüm randevuları sil")),
         ("GECERSIZ_KARAKTER", "adda C1 kontrol karakteri U+0085", ayarla("sahip_adi", "Ali\x85Veli")),
         ("GECERSIZ_KARAKTER", "hayvan adında yön değiştirme (bidi) karakteri",
-         ayarla("hayvan_adi", "Pamuk‮")),
+         ayarla("hayvan_adi", "Pamuk\u202e")),
         ("GECERSIZ_TELEFON", "başında 0 (yerel biçim)", ayarla("telefon", "05321234567")),
         ("GECERSIZ_TELEFON", "sabit hat", ayarla("telefon", "+902121234567")),
         ("GECERSIZ_TELEFON", "eksik hane", ayarla("telefon", "+90532123456")),
