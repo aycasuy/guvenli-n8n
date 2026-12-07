@@ -93,6 +93,14 @@ services:
       N8N_HIRING_BANNER_ENABLED: "false"
       # Sürüm bildirimi BİLEREK açık: güvenlik yamalarını kaçırmamak için.
       N8N_VERSION_NOTIFICATIONS_ENABLED: "true"
+
+      # --- İçerik güvenlik politikası (CSP), panel için ---
+      # n8n'in varsayılanı sadece script'leri sınırlar (nonce + strict-dynamic + unsafe-eval).
+      # Bu politika ek olarak stil, resim, bağlantı, çerçeve ve form hedeflerini kendi adresine kilitler.
+      # Önce N8N_CONTENT_SECURITY_POLICY_REPORT_ONLY ile denendi (bkz. SECURITY.md, CSP bölümü).
+      # <nonce>: n8n her istekte rastgele değerle değiştirir. api.n8n.io: sürüm bildirimi (bilerek açık).
+      # 'unsafe-eval' n8n'in varsayılanında da var; editör ifadeleri için gerekli, kaldırılmadı.
+      N8N_CONTENT_SECURITY_POLICY: "default-src 'self'; script-src <nonce> 'strict-dynamic' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws://localhost:5678 https://api.n8n.io; worker-src 'self' blob:; frame-src 'self'; frame-ancestors 'self'; form-action 'self'; object-src 'none'; base-uri 'none'"
     volumes:
       - n8n_data:/home/node/.n8n
     networks: [internal, egress, saglayici, form_ag]
