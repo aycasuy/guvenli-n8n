@@ -115,8 +115,10 @@ GRANT SELECT ON klinik.randevular TO klinik_app;
 REVOKE INSERT ON klinik.randevular FROM klinik_app;
 GRANT INSERT (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, sebep, randevu_zamani, kvkk_onay)
     ON klinik.randevular TO klinik_app;
--- Güncelleme sadece iki sütunda (ad/telefon/zaman sonradan değiştirilemez). Silme YOK.
-GRANT UPDATE (durum, hatirlatma_gonderildi) ON klinik.randevular TO klinik_app;
+-- Güncelleme sadece durum sütununda (iptal). Ad/telefon/zaman sonradan değiştirilemez. Silme YOK.
+-- (hatirlatma_gonderildi sütunu artık kullanılmıyor: hatırlatmalar klinik.bildirimler'de
+-- izleniyor, db/002. Kullanılmayan yetki verilmez; bağımsız gözden geçirmede bulundu.)
+GRANT UPDATE (durum) ON klinik.randevular TO klinik_app;
 
 ALTER ROLE klinik_app SET search_path = klinik;
 -- Akışlardaki kazara uzun/takılı sorgulara karşı. DİKKAT: bu bir güvenlik sınırı

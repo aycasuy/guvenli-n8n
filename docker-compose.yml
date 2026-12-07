@@ -95,12 +95,39 @@ services:
       N8N_VERSION_NOTIFICATIONS_ENABLED: "true"
     volumes:
       - n8n_data:/home/node/.n8n
-    networks: [internal, egress]
+    networks: [internal, egress, saglayici]
     security_opt:
       - no-new-privileges:true
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Sahte SMS / e-posta sağlayıcısı (Akış 2 hatırlatmaları). Gerçek sağlayıcının yerine geçer.
+  sms-mock:
+    image: python:3.15.2-alpine
+    restart: unless-stopped
+    command: ["python", "-I", "/app/sms_mock.py"]
+    environment:
+      # Boşsa konteyner hiç başlamaz (anahtarsız sağlayıcı olmasın).
+      SMS_MOCK_TOKEN: ${SMS_MOCK_TOKEN:?SMS_MOCK_TOKEN .env içinde tanımlı olmalı}
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./mock/sms_mock.py:/app/sms_mock.py:ro
+    # Kendi iç ağı: port yayınlanmaz, dışarıya çıkamaz, Postgres'i göremez. Sadece n8n ulaşır.
+    networks: [saglayici]
+    # En az yetki: root değil, dosya sistemi salt okunur, Linux yetkileri yok.
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/saglik', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
 networks:
   # internal: dış dünyaya çıkışı olmayan ağ (Postgres burada izole).
@@ -108,6 +135,9 @@ networks:
     internal: true
   # egress: n8n'in dışarıya (ör. SMS API) çıkabilmesi ve port yayınlayabilmesi için.
   egress:
+  # saglayici: sadece n8n ve sms-mock. Mock ele geçirilse bile Postgres'e ulaşamaz.
+  saglayici:
+    internal: true
 
 volumes:
   db_data:

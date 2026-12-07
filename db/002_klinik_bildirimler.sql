@@ -10,9 +10,16 @@
 --    müşterilere SMS gönderecek: klinik_app serbest metin yazabilseydi, bu rolle SQL
 --    çalıştırabilen biri (ör. kandırılmış bir AI agent aracı) herkese "ödeme için şu
 --    linke tıklayın" SMS'i attırabilirdi (bağımsız gözden geçirmede bulundu).
---  * Mesajda minimum kişisel veri: zaman, hayvan adı/türü ve takip kodunun başı.
---    Sahibin adı ve telefonu YOK.
---  * Gönderilmiş bildirim "bekliyor"a geri alınamaz (toplu tekrar gönderim engeli);
+--  * Mesajda minimum kişisel veri. Kliniğe giden: zaman, hayvan adı/türü, takip kodunun başı.
+--    Müşteriye giden hatırlatma: sadece zaman ve takip kodunun başı. Sahibin adı ve telefonu YOK.
+--  * Müşteriye giden hatırlatmada müşterinin YAZDIĞI hiçbir metin yok (hayvan adı dahil).
+--    Telefon doğrulanmadığı için, randevu alan biri hayvan adına "bit.ly/..." yazıp kliniğin
+--    adıyla başkasına SMS attırabilirdi (bağımsız gözden geçirmede bulundu).
+--  * Durum makinesi: bekliyor -> gonderiliyor -> gonderildi | hata. Geri dönüş yok.
+--    "gonderiliyor": gönderici satırı göndermeden ÖNCE sahiplenir. Aynı anda çalışan iki
+--    gönderici ya da gönderimden sonra çöken bir çalıştırma aynı mesajı iki kez göndermez
+--    (en fazla bir kez; çökmede satır "gonderiliyor"da kalır ve görünür).
+--    Gönderilmiş ya da hatalı bildirim "bekliyor"a geri alınamaz (toplu tekrar gönderim engeli);
 --    gönderim zamanını da veritabanı yazar.
 
 \set ON_ERROR_STOP on
@@ -25,7 +32,7 @@ CREATE TABLE IF NOT EXISTS klinik.bildirimler (
     tur           varchar(20)  NOT NULL,
     kanal         varchar(10)  NOT NULL,
     mesaj         varchar(300) NOT NULL,
-    durum         varchar(10)  NOT NULL DEFAULT 'bekliyor' CHECK (durum IN ('bekliyor', 'gonderildi', 'hata')),
+    durum         varchar(12)  NOT NULL DEFAULT 'bekliyor',
     olusturuldu   timestamptz  NOT NULL DEFAULT now(),
     gonderildi    timestamptz,
     -- Hangi tür hangi kanaldan gidebilir: "yeni randevu" sadece kliniğe,
@@ -38,6 +45,13 @@ CREATE TABLE IF NOT EXISTS klinik.bildirimler (
     -- Aynı randevu için aynı tür ve kanalda ikinci bildirim olamaz (mükerrer mesaj engeli).
     CONSTRAINT bildirim_tekil UNIQUE (randevu_id, tur, kanal)
 );
+
+-- Durum değerleri. Tablo önceden (3 durumla) oluşturulmuşsa da güncellenir: tekrar çalıştırılabilir.
+ALTER TABLE klinik.bildirimler ALTER COLUMN durum TYPE varchar(12);
+ALTER TABLE klinik.bildirimler DROP CONSTRAINT IF EXISTS bildirimler_durum_check;
+ALTER TABLE klinik.bildirimler DROP CONSTRAINT IF EXISTS bildirim_durum_gecerli;
+ALTER TABLE klinik.bildirimler ADD CONSTRAINT bildirim_durum_gecerli
+    CHECK (durum IN ('bekliyor', 'gonderiliyor', 'gonderildi', 'hata'));
 
 -- Gönderici akışı için: bekleyen bildirimleri hızlı bulmak.
 CREATE INDEX IF NOT EXISTS bildirimler_bekleyen_idx
@@ -59,8 +73,8 @@ BEGIN
             to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI'),
             r.hayvan_adi, r.hayvan_turu, left(r.takip_kodu::text, 8));
     ELSE
-        NEW.mesaj := format('Hatırlatma: %s için %s saat %s randevunuz var. Takip: %s',
-            r.hayvan_adi,
+        -- Sadece veritabanının ürettiği değerler: tarih, saat, takip kodu (bkz. tasarım kararları).
+        NEW.mesaj := format('Hatırlatma: %s saat %s veteriner randevunuz var. Takip: %s',
             to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY'),
             to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'HH24:MI'),
             left(r.takip_kodu::text, 8));
@@ -77,12 +91,16 @@ CREATE TRIGGER bildirimler_hazirla
     BEFORE INSERT ON klinik.bildirimler
     FOR EACH ROW EXECUTE FUNCTION klinik.bildirim_hazirla();
 
--- Durum geçişleri: gönderilmiş bildirim geri alınamaz; gönderim zamanını veritabanı yazar.
+-- Durum geçişleri: sadece ileri. bekliyor -> gonderiliyor | gonderildi | hata,
+-- gonderiliyor -> gonderildi | hata. gonderildi ve hata son durumdur. Gönderim zamanını veritabanı yazar.
 CREATE OR REPLACE FUNCTION klinik.bildirim_durum() RETURNS trigger
     LANGUAGE plpgsql AS $$
 BEGIN
-    IF OLD.durum = 'gonderildi' AND NEW.durum IS DISTINCT FROM OLD.durum THEN
-        RAISE EXCEPTION 'gönderilmiş bildirim değiştirilemez' USING ERRCODE = 'insufficient_privilege';
+    IF NEW.durum IS DISTINCT FROM OLD.durum AND NOT (
+        (OLD.durum = 'bekliyor' AND NEW.durum IN ('gonderiliyor', 'gonderildi', 'hata'))
+        OR (OLD.durum = 'gonderiliyor' AND NEW.durum IN ('gonderildi', 'hata'))
+    ) THEN
+        RAISE EXCEPTION 'izin verilmeyen durum geçişi' USING ERRCODE = 'insufficient_privilege';
     END IF;
     IF NEW.durum = 'gonderildi' AND OLD.durum <> 'gonderildi' THEN
         NEW.gonderildi := now();
