@@ -39,11 +39,13 @@ $env:RANDEVU_WEBHOOK_TOKEN = "<token>"      # komut satırına argüman olarak Y
 ## Testler
 
 ```powershell
-.venv\Scripts\python.exe -m pytest                                    # birim testleri (~580)
+.venv\Scripts\python.exe -m pytest                                    # birim testleri (~640)
 $env:ENTEGRASYON = "1"; .venv\Scripts\python.exe -m pytest -m entegrasyon   # gerçek Postgres'e karşı
 ```
 
 - **Birim testleri:** Her senaryo haftanın 7 günü × 4 farklı saat için çalışır. Böylece "yarın Pazar mı" gibi tarih sınırı hataları yakalanır.
+- **AI asistan (`test_n8n_akis3.py`):** üretilen akışların güvenlik yapısını korur (telefonu model dolduramaz, her DB bağlantısı `klinik_agent`, kota LLM'den önce) ve Code node'larını Node.js ile çalıştırır. LLM çağırmaz.
+- **AI agent veritabanı (`test_entegrasyon_agent.py`, `ENTEGRASYON=1`):** fonksiyonları `klinik_agent` yetkisiyle çağırır: başkasının randevusu, deneme sınırı, erteleme, kota, maskeleme. Her şey geri alınır.
 - **Form sunucusu (`test_form_sunucu.py`):** arkasına sahte bir n8n koyup CSRF, boyut, yanıt süzme, yönlendirme, zaman aşımı ve hız sınırını dener.
 - **Sahte sağlayıcı (`test_sms_mock.py`):** mock/sms_mock.py'yi gerçek bir HTTP sunucusu olarak başlatıp anahtar, boyut, kesinti, maskeleme ve tekrar `ref` davranışını dener.
 - **Entegrasyon testleri:** Python'un geçerli dediği her verinin gerçek veritabanından da geçtiğini doğrular. Akış 2'nin SQL durum makinesi de sabit bir "şimdi" ile burada test edilir. Hepsi `ROLLBACK` ile geri alınır, tabloya kalıcı bir şey yazılmaz.

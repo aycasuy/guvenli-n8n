@@ -53,6 +53,14 @@ ALTER TABLE klinik.bildirimler DROP CONSTRAINT IF EXISTS bildirim_durum_gecerli;
 ALTER TABLE klinik.bildirimler ADD CONSTRAINT bildirim_durum_gecerli
     CHECK (durum IN ('bekliyor', 'gonderiliyor', 'gonderildi', 'hata'));
 
+-- Tür/kanal kuralları. "iptal" (Hafta 3): asistan bir randevuyu iptal edince ya da ertelerken
+-- eskisini bırakınca kliniğe gider. Tablo önceden oluşturulmuşsa da güncellenir.
+ALTER TABLE klinik.bildirimler DROP CONSTRAINT IF EXISTS bildirim_tur_kanal;
+ALTER TABLE klinik.bildirimler ADD CONSTRAINT bildirim_tur_kanal CHECK (
+    (tur IN ('yeni_randevu', 'iptal') AND kanal = 'klinik')
+    OR (tur = 'hatirlatma' AND kanal IN ('sms', 'eposta'))
+);
+
 -- Gönderici akışı için: bekleyen bildirimleri hızlı bulmak.
 CREATE INDEX IF NOT EXISTS bildirimler_bekleyen_idx
     ON klinik.bildirimler (olusturuldu)
@@ -70,6 +78,10 @@ BEGIN
     END IF;
     IF NEW.tur = 'yeni_randevu' THEN
         NEW.mesaj := format('Yeni randevu: %s, %s (%s). Takip: %s',
+            to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI'),
+            r.hayvan_adi, r.hayvan_turu, left(r.takip_kodu::text, 8));
+    ELSIF NEW.tur = 'iptal' THEN
+        NEW.mesaj := format('Randevu iptal edildi: %s, %s (%s). Takip: %s',
             to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI'),
             r.hayvan_adi, r.hayvan_turu, left(r.takip_kodu::text, 8));
     ELSE

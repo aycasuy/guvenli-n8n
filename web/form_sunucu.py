@@ -5,8 +5,10 @@ her şeyi herkes okur. Tarayıcı sadece bu sunucuyla konuşur; anahtar burada, 
 durur ve n8n'e giden isteğe burada eklenir.
 
 Uç noktalar:
-  GET  /            form (index.html), /form.js, /form.css   (sadece bu üç dosya)
+  GET  /            form (index.html), /form.js, /form.css
+  GET  /sohbet      AI asistan sohbet sayfası, /sohbet.js            (sadece bu beş dosya)
   POST /api/randevu JSON gövde, Akış 1'e aynen iletilir; yanıt süzülerek döner
+  POST /api/sohbet  JSON gövde, Akış 3'e (AI asistan) aynen iletilir; yanıt süzülerek döner
   GET  /saglik      Docker healthcheck
 
 Korumalar:
@@ -28,6 +30,7 @@ import socket
 import sys
 import threading
 import time
+from dataclasses import dataclass
 import urllib.error
 import urllib.request
 from collections import defaultdict, deque
@@ -36,13 +39,30 @@ from pathlib import Path
 
 EN_FAZLA_GOVDE = 4096
 EN_KISA_ANAHTAR = 32
-GECERLI_YANITLAR = {201, 400, 409, 500}  # Akış 1'in kendi JSON yanıtları
-YANIT_ALANLARI = {"takip_kodu", "randevu_zamani", "hata", "mesaj"}
+
+
+@dataclass(frozen=True)
+class Rota:
+    """Bir n8n akışına iletim kuralları: hangi yanıt kodları ve alanlar dışarı çıkabilir."""
+    gecerli: frozenset      # akışın kendi JSON yanıt kodları; başka her şey sabit 502
+    alanlar: frozenset      # dışarı çıkabilecek alanlar (sadece metin değerler)
+    basari: int             # başarı kodu ...
+    basari_alani: str       # ... ve başarıda mutlaka olması gereken alan
+    zaman_asimi: float      # n8n'in yanıt vermesi için en fazla süre (sn)
+
+
+RANDEVU = Rota(frozenset({201, 400, 409, 500}), frozenset({"takip_kodu", "randevu_zamani", "hata", "mesaj"}),
+               201, "takip_kodu", 10.0)
+# Yapay zeka yanıtı birkaç saniye sürebilir (araç çağrıları dahil); bu yüzden süre daha uzun.
+SOHBET = Rota(frozenset({200, 400, 429, 503}), frozenset({"yanit", "aciliyet", "hata", "mesaj"}),
+              200, "yanit", 45.0)
 
 STATIK = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/form.js": ("form.js", "text/javascript; charset=utf-8"),
     "/form.css": ("form.css", "text/css; charset=utf-8"),
+    "/sohbet": ("sohbet.html", "text/html; charset=utf-8"),
+    "/sohbet.js": ("sohbet.js", "text/javascript; charset=utf-8"),
 }
 
 GUVENLIK_BASLIKLARI = {
@@ -65,7 +85,8 @@ HATALAR = {
     "BOYUT": (413, "Gönderilen veri çok büyük."),
     "TUR": (415, "Gönderim biçimi geçersiz."),
     "UZUNLUK": (411, "Gönderim biçimi geçersiz."),
-    "SUNUCU": (502, "Randevu şu an alınamıyor, lütfen daha sonra tekrar deneyin."),
+    "SUNUCU": (502, "Şu an hizmet verilemiyor, lütfen daha sonra tekrar deneyin."),
+    "MESGUL": (503, "Asistan şu an çok yoğun, lütfen biraz sonra tekrar deneyin."),
 }
 
 
@@ -117,8 +138,10 @@ class _YonlendirmeYok(urllib.request.HTTPRedirectHandler):
 _ACICI = urllib.request.build_opener(_YonlendirmeYok)
 
 
-def ilet(hedef: str, anahtar: str, govde: bytes, zaman_asimi: float = 10.0) -> tuple[int, dict]:
+def ilet(hedef: str, anahtar: str, govde: bytes, zaman_asimi: float | None = None,
+         rota: Rota = RANDEVU) -> tuple[int, dict]:
     """Gövdeyi n8n'e iletir. (durum, süzülmüş yanıt) döner; beklenmeyen her durumda SUNUCU hatası."""
+    zaman_asimi = rota.zaman_asimi if zaman_asimi is None else zaman_asimi
     istek = urllib.request.Request(hedef, data=govde, method="POST",
                                    headers={"Content-Type": "application/json", "X-Api-Key": anahtar})
     try:
@@ -131,7 +154,7 @@ def ilet(hedef: str, anahtar: str, govde: bytes, zaman_asimi: float = 10.0) -> t
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError):
         # Bağlantı yok, zaman aşımı, yarıda kesilen ya da bozuk yanıt: hepsi aynı sabit hata.
         return _hata("SUNUCU")
-    if durum not in GECERLI_YANITLAR or len(ham) > EN_FAZLA_GOVDE:
+    if durum not in rota.gecerli or len(ham) > EN_FAZLA_GOVDE:
         return _hata("SUNUCU")
     try:
         veri = json.loads(ham.decode("utf-8"))
@@ -140,10 +163,10 @@ def ilet(hedef: str, anahtar: str, govde: bytes, zaman_asimi: float = 10.0) -> t
     if not isinstance(veri, dict):
         return _hata("SUNUCU")
     # Sadece bilinen alanlar, sadece metin değerler.
-    suzulmus = {k: v for k, v in veri.items() if k in YANIT_ALANLARI and isinstance(v, str)}
-    if durum == 201 and "takip_kodu" not in suzulmus:
+    suzulmus = {k: v for k, v in veri.items() if k in rota.alanlar and isinstance(v, str)}
+    if durum == rota.basari and rota.basari_alani not in suzulmus:
         return _hata("SUNUCU")
-    if durum != 201 and not {"hata", "mesaj"} <= suzulmus.keys():
+    if durum != rota.basari and not {"hata", "mesaj"} <= suzulmus.keys():
         return _hata("SUNUCU")
     return durum, suzulmus
 
@@ -154,7 +177,9 @@ def _hata(kod: str) -> tuple[int, dict]:
 
 
 def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik_klasor: Path,
-                     hiz: HizSiniri, log=None, en_fazla_baglanti: int = 16, istek_suresi: float = 20.0):
+                     hiz: HizSiniri, log=None, en_fazla_baglanti: int = 16, istek_suresi: float = 20.0,
+                     sohbet_hedef: str | None = None, sohbet_hiz: HizSiniri | None = None,
+                     sohbet_eszamanli: int = 4):
     if not isinstance(anahtar, str) or len(anahtar) < EN_KISA_ANAHTAR:
         raise ValueError(f"anahtar en az {EN_KISA_ANAHTAR} karakter olmalı")
     if not izinli_kokenler:
@@ -162,6 +187,14 @@ def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik
     yaz = log or (lambda satir: print(satir, file=sys.stderr, flush=True))
     # Dosyalar başlangıçta bir kez okunur: istek yolu dosya sistemine hiç dokunmaz (path traversal yok).
     dosyalar = {yol: ((statik_klasor / ad).read_bytes(), tur) for yol, (ad, tur) in STATIK.items()}
+    # POST yolları: (n8n adresi, kurallar, hız sınırı, eşzamanlı istek sınırı). Sohbet sadece
+    # adresi verilmişse açılır. Yapay zeka yanıtı 5-40 sn sürebilir: sınır olmasa yavaş yanıtlar
+    # bütün bağlantı yerlerini (en_fazla_baglanti) tutar, randevu formu da cevap veremez olurdu.
+    # Fazlası beklemeden 503 MESGUL alır (bağlantı sessizce kesilmez, kullanıcı ne olduğunu görür).
+    yollar = {"/api/randevu": (hedef, RANDEVU, hiz, None)}
+    if sohbet_hedef:
+        yollar["/api/sohbet"] = (sohbet_hedef, SOHBET, sohbet_hiz or HizSiniri(6, 30),
+                                 threading.BoundedSemaphore(sohbet_eszamanli))
 
     # Yavaş istemciye (slowloris) karşı iki sınır:
     #  - aynı anda en fazla `en_fazla_baglanti` bağlantı; fazlası yanıtsız hemen kapatılır, beklemede biriken bağlantı olmaz,
@@ -237,14 +270,15 @@ def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik
         do_HEAD = do_GET  # noqa: N815
 
         def do_POST(self):  # noqa: N802
-            if self.path != "/api/randevu":
+            if self.path not in yollar:
                 return self._json(404, {"hata": "BULUNAMADI", "mesaj": "Sayfa bulunamadı."})
+            yol_hedef, rota, yol_hiz, kapasite = yollar[self.path]
             # CSRF: tarayıcı başka bir siteden gelen isteğe kendi Origin'ini koyar; değiştiremez.
             # Origin'siz istek (curl vb.) de reddedilir: bu uç nokta sadece form içindir.
             if self.headers.get("Origin") not in izinli_kokenler:
                 yaz("RED sebep=KAYNAK")
                 return self._json(*_hata("KAYNAK"))
-            if not hiz.izin(self.client_address[0]):
+            if not yol_hiz.izin(self.client_address[0]):
                 yaz("RED sebep=HIZ")
                 return self._json(*_hata("HIZ"))
             if self.headers.get_content_type() != "application/json":
@@ -256,8 +290,18 @@ def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik
             if uzunluk < 0 or uzunluk > EN_FAZLA_GOVDE:
                 return self._json(*_hata("BOYUT"))
             govde = self.rfile.read(uzunluk)
-            durum, yanit = ilet(hedef, anahtar, govde)
-            yaz(f"ILETILDI durum={durum} hata={yanit.get('hata', '-')}")
+            # İstek tamamen alındı: toplam süre sınırı (yavaş istemci) burada biter. n8n'in yanıtını
+            # beklemek kendi zaman aşımıyla sınırlı (yapay zeka yanıtı 20 sn'yi aşabilir).
+            self._bekci.cancel()
+            if kapasite is not None and not kapasite.acquire(blocking=False):
+                yaz(f"RED sebep=MESGUL yol={self.path}")
+                return self._json(*_hata("MESGUL"))
+            try:
+                durum, yanit = ilet(yol_hedef, anahtar, govde, rota=rota)
+            finally:
+                if kapasite is not None:
+                    kapasite.release()
+            yaz(f"ILETILDI yol={self.path} durum={durum} hata={yanit.get('hata', '-')}")
             return self._json(durum, yanit)
 
     return Isleyici
@@ -266,11 +310,15 @@ def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik
 def main() -> None:
     anahtar = os.environ.get("RANDEVU_WEBHOOK_TOKEN", "")
     hedef = os.environ.get("N8N_WEBHOOK_URL", "http://n8n:5678/webhook/randevu")
+    sohbet_hedef = os.environ.get("N8N_SOHBET_URL", "http://n8n:5678/webhook/sohbet")
     kokenler = {k.strip() for k in os.environ.get(
         "FORM_IZINLI_KOKENLER", "http://localhost:8081,http://127.0.0.1:8081").split(",") if k.strip()}
     try:
         isleyici = isleyici_olustur(anahtar, hedef, kokenler, Path(__file__).resolve().parent / "statik",
-                                    HizSiniri(istemci_basina=10, toplam=60))
+                                    HizSiniri(istemci_basina=10, toplam=60),
+                                    sohbet_hedef=sohbet_hedef,
+                                    # Her sohbet mesajı bir LLM çağrısı: sınır daha sıkı (maliyet).
+                                    sohbet_hiz=HizSiniri(istemci_basina=6, toplam=30))
     except (ValueError, OSError) as e:
         sys.exit(f"form sunucusu başlatılamadı: {e}")
     sunucu = ThreadingHTTPServer(("0.0.0.0", 8080), isleyici)  # noqa: S104 (port sadece 127.0.0.1'e yayınlanır)

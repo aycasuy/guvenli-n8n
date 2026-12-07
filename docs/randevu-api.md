@@ -57,6 +57,7 @@ Ek kurallar:
 | `400` | `{"hata": "<KOD>", "mesaj": "<Türkçe açıklama>"}` | Doğrulama hatası |
 | `403` | `Authorization data is wrong!` (n8n'in kendi yanıtı) | Token yok veya yanlış |
 | `409` | `{"hata": "SLOT_DOLU", "mesaj": "..."}` | O saatte aktif bir randevu zaten var |
+| `409` | `{"hata": "COK_RANDEVU", "mesaj": "..."}` | Bu telefonun zaten 3 aktif, gelecekteki randevusu var |
 | `422` | (n8n'in kendi yanıtı) | Gövde JSON olarak çözülemedi (n8n, akış başlamadan reddeder) |
 | `500` | `{"hata": "SUNUCU_HATASI", "mesaj": "..."}` | Veritabanına yazılamadı (ayrıntı yanıta konmaz) |
 
@@ -79,6 +80,7 @@ Ek kurallar:
 | `SLOT_DISI` | Dakika 00 veya 30 değil, ya da saniye var |
 | `KVKK_ONAY_YOK` | `kvkk_onay` `true` değil |
 | `SLOT_DOLU` | Çift randevu (409) |
+| `COK_RANDEVU` | Telefon başına en fazla 3 aktif gelecek randevu (409) |
 
 Bir istekte birden fazla hata varsa **ilk** hata döner. Kontrol sırası:
 1. Gövde
@@ -86,7 +88,9 @@ Bir istekte birden fazla hata varsa **ilk** hata döner. Kontrol sırası:
 3. Eksik zorunlu alan (`null`, ya da kırpılınca boş metin)
 4. Alanlar, istek tablosundaki sırayla. Her alanda önce tür, sonra karakter, sonra uzunluk, sonra biçim kontrol edilir. Zaman alanı için ayrıca geçmiş/ileri tarih, mesai ve slot kontrolleri yapılır.
 
-`SLOT_DOLU` en son, veritabanına yazarken ortaya çıkar.
+`COK_RANDEVU` ve `SLOT_DOLU` en son, veritabanına yazarken ortaya çıkar (önce `COK_RANDEVU` bakılır).
+Telefon başına sınırı veritabanındaki tetikleyici de zorlar (`db/001`): aynı telefondan aynı anda
+gelen isteklerden sınırı aşan, sorgudaki ön kontrolü geçse bile tetikleyiciye takılır ve `500` alır.
 
 ### n8n'e özgü davranışlar (canlı test edildi)
 

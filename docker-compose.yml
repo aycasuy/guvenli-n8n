@@ -138,6 +138,7 @@ services:
     environment:
       RANDEVU_WEBHOOK_TOKEN: ${RANDEVU_WEBHOOK_TOKEN:?RANDEVU_WEBHOOK_TOKEN .env içinde tanımlı olmalı}
       N8N_WEBHOOK_URL: http://n8n:5678/webhook/randevu
+      N8N_SOHBET_URL: http://n8n:5678/webhook/sohbet
       # CSRF: sadece bu adreslerden açılan sayfa gönderim yapabilir.
       FORM_IZINLI_KOKENLER: http://localhost:8081,http://127.0.0.1:8081
       PYTHONDONTWRITEBYTECODE: "1"

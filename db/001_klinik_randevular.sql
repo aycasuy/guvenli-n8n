@@ -66,6 +66,12 @@ CREATE INDEX IF NOT EXISTS randevular_zaman_idx
     ON klinik.randevular (randevu_zamani)
     WHERE durum = 'aktif';
 
+-- Telefon başına aktif randevu sınırı (aşağıdaki tetikleyici) ve asistanın kendi
+-- randevusunu bulması için.
+CREATE INDEX IF NOT EXISTS randevular_telefon_idx
+    ON klinik.randevular (telefon)
+    WHERE durum = 'aktif';
+
 -- guncellendi sütununu otomatik güncelle
 CREATE OR REPLACE FUNCTION klinik.guncellendi_ayarla() RETURNS trigger
     LANGUAGE plpgsql AS $$
@@ -79,6 +85,40 @@ DROP TRIGGER IF EXISTS randevular_guncellendi ON klinik.randevular;
 CREATE TRIGGER randevular_guncellendi
     BEFORE UPDATE ON klinik.randevular
     FOR EACH ROW EXECUTE FUNCTION klinik.guncellendi_ayarla();
+
+-- Telefon başına en fazla 3 aktif, gelecekteki randevu. Yoksa biri numara değiştirerek
+-- (form, API ya da asistan üzerinden) bütün takvimi doldurabilir (bağımsız inceleme, M2).
+-- Kontrol veritabanında: her yol (Akış 1, Akış 3 ertelemesi, elle ekleme) aynı kurala takılır.
+-- Aynı telefondan eşzamanlı iki istek sayımı birlikte geçmesin diye telefon başına
+-- transaction kilidi alınır (advisory lock; transaction bitince kendiliğinden bırakılır).
+-- Hata metni sabittir ve kişisel veri içermez; Akış 1 bu durumu sorguda ayrıca yakalayıp
+-- 409 COK_RANDEVU döner, bu tetikleyici yarışta kalan istekler için son kilittir.
+-- DİKKAT: telefon doğrulanmadığı sürece (demo) bu sınır numara değiştirene karşı zayıftır;
+-- gerçek kullanımda numara WhatsApp/SMS ile doğrulanır (SECURITY.md).
+CREATE OR REPLACE FUNCTION klinik.randevu_siniri() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+    sayi integer;
+BEGIN
+    IF NEW.durum <> 'aktif' OR (TG_OP = 'UPDATE' AND OLD.durum = 'aktif') THEN
+        RETURN NEW;
+    END IF;
+    PERFORM pg_catalog.pg_advisory_xact_lock(4242, pg_catalog.hashtext(NEW.telefon));
+    SELECT count(*) INTO sayi FROM klinik.randevular r
+     WHERE r.telefon = NEW.telefon AND r.durum = 'aktif' AND r.randevu_zamani > pg_catalog.now()
+       AND r.id IS DISTINCT FROM NEW.id;
+    IF sayi >= 3 THEN
+        RAISE EXCEPTION 'COK_RANDEVU' USING ERRCODE = 'VK001';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION klinik.randevu_siniri() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS randevular_siniri ON klinik.randevular;
+CREATE TRIGGER randevular_siniri
+    BEFORE INSERT OR UPDATE OF durum ON klinik.randevular
+    FOR EACH ROW EXECUTE FUNCTION klinik.randevu_siniri();
 
 -- ---------------------------------------------------------------------------
 -- En az yetkili rol: n8n akışları SADECE bununla bağlanır.
@@ -101,6 +141,10 @@ SELECT format('GRANT CONNECT ON DATABASE %I TO klinik_app', current_database())
 \gexec
 REVOKE CONNECT, TEMPORARY ON DATABASE postgres FROM PUBLIC;
 REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
+-- Large object fonksiyonları varsayılan olarak herkese açık: tablo yetkisi olmayan bir rol
+-- bile veritabanında büyük nesne yaratıp diski doldurabilirdi. Kimse kullanmıyor; kapatıyoruz.
+REVOKE EXECUTE ON FUNCTION pg_catalog.lo_creat(integer), pg_catalog.lo_create(oid),
+    pg_catalog.lo_from_bytea(oid, bytea) FROM PUBLIC;
 
 -- Önce sıfırla, sonra sadece gerekenleri ver: elle eklenmiş fazladan bir yetki
 -- (ör. GRANT DELETE) her migration çalıştırmasında temizlenir.

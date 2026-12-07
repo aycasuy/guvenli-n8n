@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Randevu Asistanı - Demo Veteriner Kliniği</title>
+  <link rel="stylesheet" href="/form.css">
+  <script src="/sohbet.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Randevu Asistanı</h1>
+    <p class="not">Demo projesidir. Gerçek kişisel bilgi girmeyin. Asistan tıbbi tavsiye vermez;
+      acil durumda kliniği arayın.</p>
+
+    <form id="baslat">
+      <p class="istege">Gerçek sistemde numaranız WhatsApp'tan otomatik gelir. Bu demoda numara doğrulanmaz.</p>
+      <label for="telefon">Cep telefonu</label>
+      <input id="telefon" name="telefon" required inputmode="tel" maxlength="20" autocomplete="tel"
+             placeholder="0532 123 45 67">
+      <label class="onay">
+        <input id="kvkk_onay" name="kvkk_onay" type="checkbox" required>
+        Mesajlarımın randevu işlemleri için işlenmesini kabul ediyorum (KVKK). Kayıtlarda telefon ve
+        e-posta maskelenir, 30 gün sonra silinir.
+      </label>
+      <button type="submit">Sohbeti başlat</button>
+    </form>
+
+    <section id="sohbet" hidden>
+      <div id="mesajlar" role="log" aria-live="polite"></div>
+      <form id="yaz">
+        <label for="mesaj">Mesajınız</label>
+        <textarea id="mesaj" name="mesaj" rows="2" maxlength="500" required
+                  placeholder="Örn: Kedim için cuma öğleden sonra randevu almak istiyorum"></textarea>
+        <button type="submit" id="gonder">Gönder</button>
+      </form>
+    </section>
+
+    <p id="durum" role="status" hidden></p>
+    <p class="istege"><a href="/">Form ile randevu al</a></p>
+  </main>
+</body>
+</html>

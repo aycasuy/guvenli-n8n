@@ -24,6 +24,7 @@ $content = [System.IO.File]::ReadAllText($examplePath, [System.Text.Encoding]::U
 $content = $content -creplace '(?m)^(POSTGRES_PASSWORD)=.*$', "`$1=$(New-Secret)"
 $content = $content -creplace '(?m)^(POSTGRES_NON_ROOT_PASSWORD)=.*$', "`$1=$(New-Secret)"
 $content = $content -creplace '(?m)^(KLINIK_DB_PASSWORD)=.*$', "`$1=$(New-Secret)"
+$content = $content -creplace '(?m)^(AGENT_DB_PASSWORD)=.*$', "`$1=$(New-Secret)"
 $content = $content -creplace '(?m)^(RANDEVU_WEBHOOK_TOKEN)=.*$', "`$1=$(New-Secret)"
 $content = $content -creplace '(?m)^(SMS_MOCK_TOKEN)=.*$', "`$1=$(New-Secret)"
 $content = $content -creplace '(?m)^(N8N_ENCRYPTION_KEY)=.*$', "`$1=$(New-Secret 48)"

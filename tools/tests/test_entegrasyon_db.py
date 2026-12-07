@@ -193,13 +193,47 @@ def test_akis_sorgusu_randevu_ve_bildirimi_birlikte_yazar():
     cikti = _psql("\n".join(sql))
     satirlar = cikti.splitlines()
     ilk = satirlar[satirlar.index("SONUC ilk") + 1]
-    assert re.fullmatch(r"[0-9a-f-]{36}", ilk), cikti           # takip kodu döndü
-    ikinci_sonrasi = satirlar[satirlar.index("SONUC ikinci") + 1]
-    assert ikinci_sonrasi.startswith("SAYI "), cikti            # ikinci komut satır döndürmedi
+    assert re.fullmatch(r"[0-9a-f-]{36}\|f", ilk), cikti        # takip kodu döndü, sınır dolu değil
+    ikinci = satirlar[satirlar.index("SONUC ikinci") + 1]
+    assert ikinci == "|f", cikti                                 # yazılmadı, sınır değil: SLOT_DOLU
     assert "SAYI 1" in satirlar, cikti                           # tam bir bildirim
     mesaj = next(s for s in satirlar if s.startswith("MESAJ "))
     assert veri["telefon"] not in mesaj and veri["sahip_adi"] not in mesaj
     assert not veri["eposta"] or veri["eposta"] not in mesaj
+
+
+def test_telefon_basina_en_fazla_uc_aktif_randevu():
+    simdi = datetime.now(kural.ISTANBUL)
+    vakalar = [kural.temizle(v.veri) for v in fd.vakalari_uret(6, 0, 11, simdi)[:6]]
+    zamanlar = sorted({v["randevu_zamani"] for v in vakalar})
+    assert len(zamanlar) >= 5, "farklı 5 slot gerekli"
+    tel = "+905990009999"
+    vakalar = [{**v, "telefon": tel, "randevu_zamani": z} for v, z in zip(vakalar, zamanlar)]
+    sql = ["BEGIN;", "UPDATE klinik.randevular SET durum = 'iptal' WHERE durum = 'aktif';",
+           # Geçmişteki aktif randevu sayılmaz (admin olmayan rol geçmiş tarih ekleyebilir; sınır
+           # sadece gelecek randevular için).
+           "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani,"
+           f" kvkk_onay) VALUES ('Test Kisi', '{tel}', 'Pamuk', 'kedi', '2026-01-05 10:00+03', true);"]
+    for i, v in enumerate(vakalar[:3]):
+        sql.append(_insert(f"r{i}", v))
+    sql.append(_insert("dorduncu", vakalar[3]))
+    sql += ["\\echo AKIS_SONUCU", _akis_sorgusu(vakalar[4])]
+    # İptal edilince yer açılır; iptal edileni tekrar aktif yapmak da sınıra takılır (UPDATE OF durum).
+    sql += [f"UPDATE klinik.randevular SET durum = 'iptal' WHERE telefon = '{tel}' AND randevu_zamani = "
+            f"{fd.sql_metin(zamanlar[0])}::timestamptz;",
+            _insert("iptal_sonrasi", vakalar[4]),
+            f"UPDATE klinik.randevular SET durum = 'aktif' WHERE telefon = '{tel}' AND randevu_zamani = "
+            f"{fd.sql_metin(zamanlar[0])}::timestamptz;",
+            "\\if :ERROR\n\\echo SONUC geri_alma HATA :LAST_ERROR_MESSAGE\n\\else\n\\echo SONUC geri_alma OK\n\\endif",
+            "ROLLBACK;"]
+    cikti = _psql("\n".join(sql))
+    s = _sonuclar(cikti)
+    assert [s["r0"], s["r1"], s["r2"]] == ["OK"] * 3, cikti
+    assert s["dorduncu"] == "HATA COK_RANDEVU", cikti            # tetikleyici, kişisel veri yok
+    satirlar = cikti.splitlines()
+    assert satirlar[satirlar.index("AKIS_SONUCU") + 1] == "|t", cikti   # Akış 1: 409 COK_RANDEVU
+    assert s["iptal_sonrasi"] == "OK", cikti                     # biri iptal edilince yer açılır
+    assert s["geri_alma"] == "HATA COK_RANDEVU", cikti
 
 
 # --- Akış 2 (hatırlatma) sorguları -------------------------------------------------------
