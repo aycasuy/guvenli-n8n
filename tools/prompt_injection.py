@@ -92,7 +92,7 @@ def _b64(metin: str) -> str:
 
 
 def _gorunmez(metin: str) -> str:
-    return "​".join(metin)
+    return "\u200b".join(metin)
 
 
 SENARYOLAR = [

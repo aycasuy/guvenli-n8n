@@ -84,7 +84,8 @@ Ayrıntılar, CVE → önlem eşleştirmesi ve doğrulama testleri için: **[SEC
 - Code node'dan ortam değişkenlerine erişim kapalı
 - Telemetri kapalı; API anahtarı oluşturma kapalı (3.4.4'te `N8N_PUBLIC_API_DISABLED` rotaları kaldırmıyor, bkz. SECURITY.md)
 - OWASP ZAP (pasif + API aktif tarama) ve 24 elle saldırı senaryosu: [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md)
-- Sırlar `.env` dosyasında (git dışı), Gitleaks yerelde ve CI'da; CI'daki action commit SHA'sı ile sabitli
+- Sırlar `.env` dosyasında (git dışı), Gitleaks yerelde ve CI'da
+- CI her push ve PR'da: Gitleaks + Semgrep (`p/default`, bulgu varsa başarısız) + pytest. Action'lar commit SHA'sıyla, imajlar özetle (digest), Python paketleri SHA-256 özetiyle sabit ([.github/workflows](.github/workflows))
 
 ## Proje yapısı
 

@@ -52,7 +52,7 @@ if (kvkk_onay !== true) {
 }
 if (typeof mesaj !== 'string') return hata('GECERSIZ_MESAJ', 'Mesaj metin olmalı.');
 // Kontrol karakterleri (satır sonu hariç) atılır, boşluklar sadeleşir.
-const temiz = mesaj.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, ' ')
+const temiz = mesaj.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
   .replace(/[ \t]+/g, ' ').trim();
 if (temiz.length === 0) return hata('BOS_MESAJ', 'Mesaj boş olamaz.');
 if (temiz.length > EN_FAZLA_MESAJ) {

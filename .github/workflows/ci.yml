@@ -1,0 +1,54 @@
+# Her push ve PR'da: birim testleri (pytest) + statik güvenlik analizi (Semgrep).
+# Sır taraması ayrı iş akışında: gitleaks.yml.
+#
+# Tedarik zinciri: action'lar commit SHA'sıyla, Semgrep imajı özetle (digest), Python paketleri
+# SHA-256 özetleriyle (--require-hashes) sabit. Hiçbir adım sır kullanmaz.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+# En az yetki: iş akışı sadece repoyu okuyabilir.
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.11"   # tools/README.md: 3.11+ gerekir
+
+      # n8n Code node'larının JavaScript'i Node ile test edilir (test_n8n_*.py).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Test bağımlılıkları (özet doğrulamalı)
+        run: python -m pip install --require-hashes --only-binary :all: -r tools/requirements.txt
+
+      # Entegrasyon testleri (çalışan Postgres ister) ENTEGRASYON=1 olmadan atlanır.
+      - name: pytest
+        run: python -m pytest
+
+  semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: semgrep/semgrep@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8  # 1.188.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # p/default kural paketi çalışma anında indirilir (sabit değil). Bulgu varsa iş başarısız olur.
+      # Bilinçli istisnalar kodda `nosemgrep: <kural>` yorumu ve gerekçesiyle işaretli.
+      - name: Semgrep
+        run: semgrep scan --config p/default --metrics off --error

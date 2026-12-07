@@ -119,15 +119,15 @@ def test_tam_60_gun_ileri_kabul():
     ({"sahip_adi": ""}, "EKSIK_ALAN"),
     ({"hayvan_adi": "  "}, "EKSIK_ALAN"),
     # Görünmez / tehlikeli Unicode (incelemede bulundu)
-    ({"sahip_adi": "​​"}, "EKSIK_ALAN"),
-    ({"hayvan_adi": "﻿"}, "EKSIK_ALAN"),
-    ({"sahip_adi": "​A​"}, "ALAN_COK_KISA"),
+    ({"sahip_adi": "\u200b\u200b"}, "EKSIK_ALAN"),
+    ({"hayvan_adi": "\ufeff"}, "EKSIK_ALAN"),
+    ({"sahip_adi": "\u200bA\u200b"}, "ALAN_COK_KISA"),
     ({"hayvan_adi": "\ud800"}, "GECERSIZ_KARAKTER"),
     ({"sahip_adi": "Ali\x85Veli"}, "GECERSIZ_KARAKTER"),
     ({"sebep": "a b"}, "GECERSIZ_KARAKTER"),
     ({"sebep": "a b"}, "GECERSIZ_KARAKTER"),
-    ({"hayvan_adi": "Pamuk‮"}, "GECERSIZ_KARAKTER"),
-    ({"sahip_adi": "Ali⁦Veli"}, "GECERSIZ_KARAKTER"),
+    ({"hayvan_adi": "Pamuk\u202e"}, "GECERSIZ_KARAKTER"),
+    ({"sahip_adi": "Ali\u2066Veli"}, "GECERSIZ_KARAKTER"),
     # Tür hatası olan alanlar zorunlu-alan kontrolünden SONRA (sözleşmedeki sıra)
     ({"sahip_adi": 5, "telefon": ""}, "EKSIK_ALAN"),
     ({"telefon": 905321234567}, "GECERSIZ_TIP"),
@@ -176,7 +176,7 @@ def test_temizle_zamani_istanbul_saatine_normallestirir():
 
 
 def test_temizle_gorunmez_karakterleri_kirpar():
-    t = kural.temizle(gecerli(sahip_adi="﻿Ayşe​"))
+    t = kural.temizle(gecerli(sahip_adi="\ufeffAyşe\u200b"))
     assert t["sahip_adi"] == "Ayşe"
 
 
