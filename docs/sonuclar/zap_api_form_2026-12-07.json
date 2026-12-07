@@ -1,0 +1,51 @@
+{
+  "hedef": "form",
+  "tarih": "2026-12-07",
+  "zap": "2.17.1",
+  "sure_sn": 82,
+  "url_sayisi": 29,
+  "taramada_olusan_randevu": 1,
+  "iptal_edilen": 1,
+  "uyarilar": [
+    {
+      "kural": "100001",
+      "ad": "Unexpected Content-Type was returned",
+      "risk": "Low",
+      "guven": "High",
+      "sayi": 2,
+      "ornek": [
+        "GET http://form:8080",
+        "GET http://form:8080/"
+      ],
+      "durumlar": []
+    },
+    {
+      "kural": "100000",
+      "ad": "A Client Error response code was returned by the server",
+      "risk": "Informational",
+      "guven": "High",
+      "sayi": 15,
+      "ornek": [
+        "GET http://form:8080/5007776530623370085",
+        "GET http://form:8080/api",
+        "GET http://form:8080/api/"
+      ],
+      "durumlar": [
+        "404",
+        "409",
+        "429"
+      ]
+    },
+    {
+      "kural": "10049",
+      "ad": "Non-Storable Content",
+      "risk": "Informational",
+      "guven": "Medium",
+      "sayi": 1,
+      "ornek": [
+        "POST http://form:8080/api/randevu"
+      ],
+      "durumlar": []
+    }
+  ]
+}

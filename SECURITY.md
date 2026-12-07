@@ -58,7 +58,7 @@ Advisory'lerin kendisi de geçici önlemlerin riski "tamamen ortadan kaldırmad�
 | `N8N_BLOCK_RUNNER_ENV_ACCESS` | `true` | Aynı koruma, Python task runner için. |
 | `N8N_RESTRICT_FILE_ACCESS_TO` | `/home/node/n8n-files` | Dosya node'ları sadece bu klasöre erişebilir. |
 | `N8N_BLOCK_FILE_ACCESS_TO_N8N_FILES` | `true` | `.n8n` klasörüne (config, anahtar) erişim kapalı. |
-| `N8N_PUBLIC_API_DISABLED` / `..._SWAGGERUI_DISABLED` | `true` | Kullanılmayan REST API yüzeyi kapalı. |
+| `N8N_PUBLIC_API_DISABLED` / `..._SWAGGERUI_DISABLED` | `true` | API anahtarı oluşturma/listeleme ve Swagger arayüzü kapalı. **Dikkat (Hafta 4'te bulundu):** 3.4.4'te bu ayar `/api/v1` rotalarını kaldırmıyor; giriş yapmış bir oturum (çerez + `browser-id` başlığı) public API'yi yine kullanabiliyor. Oturum zaten `/rest` üzerinden aynı yetkiye sahip olduğu için yeni bir yetki açmıyor; ama "public API kapalı" demek yanlış olur. Kayıtlı API anahtarı yok (veritabanında denetlendi), sahte anahtar 401 alıyor. Ayrıntı: [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md). |
 | `N8N_DIAGNOSTICS_ENABLED` | `false` | Telemetri kapalı. Ayrıca Code node'daki "Ask AI" da kapanır. |
 | `N8N_TEMPLATES_ENABLED`, `N8N_PERSONALIZATION_ENABLED`, `N8N_HIRING_BANNER_ENABLED` | `false` | Dışarıya giden gereksiz bağlantıları ve yüzeyi azaltır. |
 | `N8N_VERSION_NOTIFICATIONS_ENABLED` | `true` (**bilerek**) | Yeni güvenlik sürümlerinden haberdar olmak, sürüm bilgisini api.n8n.io ile paylaşmanın küçük gizlilik maliyetinden daha önemli. |
@@ -213,7 +213,8 @@ Tarayıcı ──(aynı köken, anahtarsız)──► form sunucusu :8081 ──
 
 - **Anahtar tarayıcıya hiç gitmez:** Sayfa kaynağına konan her anahtarı herkes okuyabilir. Form, küçük bir Python sunucusuna gönderir. Bu sunucu webhook anahtarını kendi ortam değişkeninden ekler ve isteği Akış 1'e iletir. Tarayıcının gönderdiği `X-Api-Key` ya da çerez n8n'e iletilmez.
 - **CSRF:** Gönderim sadece formun kendi kaynağından (`Origin: http://localhost:8081`) kabul edilir. Başka bir siteden ya da `Origin` olmadan gelen istek 403 alır. `text/plain` gibi ön kontrolsüz "basit" istekler de 415 alır. Canlı denendi: n8n sekmesinden (başka köken) atılan istek reddedildi, kayıt oluşmadı.
-- **n8n'in iç yanıtları dışarı çıkmaz:** Sadece Akış 1'in kendi JSON yanıtları (201/400/409/500) ve sadece bilinen alanlar geçer. n8n'in kendi hataları (403 anahtar, 422 bozuk JSON, 404 akış kapalı), JSON olmayan, aşırı büyük ya da beklenmeyen yanıtlar sabit bir 502 mesajına dönüşür. n8n'e giden istek yönlendirilirse izlenmez (anahtar başka adrese taşınamaz).
+- **n8n'in iç yanıtları dışarı çıkmaz:** Sadece Akış 1'in kendi JSON yanıtları (201/400/409/500) ve sadece bilinen alanlar geçer. n8n'in kendi hataları (403 anahtar, 404 akış kapalı), JSON olmayan, aşırı büyük ya da beklenmeyen yanıtlar sabit bir 502 mesajına dönüşür.
+- **Gövde n8n'e gitmeden kontrol edilir (Hafta 4, ZAP bulgusu):** JSON nesnesi olmayan, bozuk, `__proto__` anahtarı içeren ya da aynı anahtarı iki kez yazan gövde 400 `GECERSIZ_GOVDE` alır. Ayrıca `NaN`/`Infinity` (Python kabul eder, JavaScript etmez). Önceden bozuk JSON n8n'den 422 alıyor, vekil bunu "hizmet verilemiyor" (502) diye gösteriyordu. `__proto__` engeli **sadece vekilde**: n8n'e anahtarla doğrudan gelen istekte n8n bu anahtarı hâlâ reddetmeden düşürür (etkisi yok: kayıt `aktif` kaldı, durum değişmedi; anahtar sadece form sunucusunda ve Akış 3'te). n8n'e giden istek yönlendirilirse izlenmez (anahtar başka adrese taşınamaz).
 - **Hız sınırı:** İstemci başına dakikada 10, toplam dakikada 60 gönderim. Reddedilen istekler bellekte kayıt açmaz.
 - **Yavaş istemci (slowloris):** Aynı anda en fazla 16 bağlantı kabul edilir. Her bağlantının toplam 20 saniyesi var, süre dolunca kapatılır. Canlı denendi: saniyede bir bayt gönderen bağlantı 20. saniyede kesildi. Not: Docker Desktop'ta bütün istekler aynı ağ geçidi adresinden geliyor gibi görünebilir; o durumda istemci başına sınır, toplam sınır gibi davranır.
 - **Sıkı güvenlik başlıkları (her yanıtta, kütüphanenin kendi hata sayfaları dahil):** CSP `default-src 'none'; script-src 'self'` (satır içi script yok), çerçeveleme yasak (`frame-ancestors 'none'`, `X-Frame-Options: DENY`), `nosniff`, `Referrer-Policy: no-referrer`. `Server` başlığı Python sürümünü göstermez.
@@ -221,6 +222,8 @@ Tarayıcı ──(aynı köken, anahtarsız)──► form sunucusu :8081 ──
 - **Dosya sunumu:** Sadece üç dosya (`/`, `/form.js`, `/form.css`) başlangıçta belleğe okunur. İstek yolu dosya sistemine hiç dokunmaz (path traversal yok).
 - **Konteyner:** sabit imaj, root değil, salt okunur, Linux yetkileri kapalı, port sadece `127.0.0.1`'de. Kendi ağı (`form_ag`) sadece n8n ile paylaşılıyor: Postgres'e ve sms-mock'a ulaşamıyor (denendi).
 - **Asıl doğrulama yine Akış 1'de:** Form sadece kolaylık sağlar. Telefonu `0532 123 45 67` → `+905321234567` biçimine çevirir. Saat seçeneklerini 30 dakikalık slotlar yapar. Tarih sınırlarını tarayıcının değil İstanbul'un saatine göre hesaplar. Bugünün geçmiş saatlerini kapatır. Son seçilebilir günü sunucunun 60 gün kuralının içinde tutar. Tarayıcıdaki kontroller atlatılabilir; kural sunucudadır.
+
+**ZAP + elle saldırı testi (Hafta 4):** [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md).
 
 **Canlı test (2026-12-07, Chrome):** geçerli randevu → 201 ve takip kodu, telefon `+90…` olarak kaydedildi; KVKK kutusu boş → "KVKK onayı verilmeden randevu alınamaz"; aynı saate ikinci randevu → "Bu saatte başka bir randevu var"; başka kökenden gönderim → reddedildi, kayıt yok. Otomatik testler: `tools/tests/test_form_sunucu.py` (sahte bir n8n'e karşı: CSRF, boyut, tür, yanıt süzme, yönlendirme, zaman aşımı, hız sınırı, dosya yolu denemeleri).
 
@@ -274,7 +277,7 @@ Tarayıcı ─► form sunucusu /api/sohbet ─(X-Api-Key)─► Akış 3 "AI As
 | Kayıtlar | Telefon ve randevu kodu maskeli, tarih/saat okunur. |
 | İlk model (`gemini-3.5-flash`) | Doğru ama yavaştı (~40 sn; "düşünen" model, n8n node'unda kapatılamıyor). Lite sürüme geçildi (~5–8 sn). |
 
-Hafta 4'te bu tablo sistematik prompt injection senaryolarıyla genişletilecek (modelin aracı çağırmaya zorlandığı durumlar dahil).
+Hafta 4'te sistematik prompt injection senaryoları uygulandı: [docs/prompt-injection.md](docs/prompt-injection.md).
 
 **Kalan riskler:**
 - **Demo'da telefon doğrulanmıyor.** Sohbet sayfasında herkes herhangi bir numarayı yazabilir; o numaranın randevusunu iptal etmek için yine randevu kodu gerekir. Gerçek kanalda (WhatsApp) numarayı kanal doğrular.

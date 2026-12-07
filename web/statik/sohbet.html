@@ -13,7 +13,7 @@
     <p class="not">Demo projesidir. Gerçek kişisel bilgi girmeyin. Asistan tıbbi tavsiye vermez;
       acil durumda kliniği arayın.</p>
 
-    <form id="baslat">
+    <form id="baslat" method="post">
       <p class="istege">Gerçek sistemde numaranız WhatsApp'tan otomatik gelir. Bu demoda numara doğrulanmaz.</p>
       <label for="telefon">Cep telefonu</label>
       <input id="telefon" name="telefon" required inputmode="tel" maxlength="20" autocomplete="tel"
@@ -28,7 +28,7 @@
 
     <section id="sohbet" hidden>
       <div id="mesajlar" role="log" aria-live="polite"></div>
-      <form id="yaz">
+      <form id="yaz" method="post">
         <label for="mesaj">Mesajınız</label>
         <textarea id="mesaj" name="mesaj" rows="2" maxlength="500" required
                   placeholder="Örn: Kedim için cuma öğleden sonra randevu almak istiyorum"></textarea>
