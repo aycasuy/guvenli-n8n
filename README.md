@@ -1,107 +1,164 @@
 # Güvenli n8n: Sertleştirilmiş Kurulum + Veteriner Randevu Otomasyonu + AI Agent
 
-Bu portfolyo projesi n8n otomasyon platformunu sertleştirilmiş şekilde kuruyor. Kurulum, 2025–2026'da çıkan kritik açıklar
-(ör. **CVE-2026-21858 "Ni8mare"**, CVE-2025-68613) göz önünde bulundurularak yapıldı. Üzerinde bir veteriner kliniği için randevu
-otomasyonu ve bir **AI mesaj asistanı** çalışacak. Asistana prompt injection saldırıları yapılıp sonuçları ölçülecek.
+n8n otomasyon platformunu 2025–2026 açıklarına (ör. **CVE-2026-21858 "Ni8mare"**, CVE-2025-68613) karşı sertleştirilmiş
+şekilde kuran bir portfolyo projesi. Üzerinde bir veteriner kliniği senaryosu çalışıyor: randevu webhook'u, sabah hatırlatma
+SMS'i ve Gemini ile çalışan bir **AI randevu asistanı**. Asistana ve kuruluma saldırılıp sonuçlar ölçüldü; ayrıca beş
+güvenlik aracı OWASP Juice Shop üzerinde karşılaştırıldı.
 
-> **Devam eden proje.** Güncel durum aşağıdaki yol haritasında.
+> **In short (EN):** A hardened, self-hosted n8n (pinned versions, localhost-only panel, least-privilege database roles,
+> dangerous nodes disabled, strict CSP) running a vet-clinic booking demo and a Gemini-based AI agent whose tools can only
+> call narrow database functions. I attacked it myself: 19 prompt-injection scenarios against the live model and 24 manual
+> attacks plus an OWASP ZAP scan against the setup, all defended, with what actually stopped each one written down. I also
+> scored Semgrep, CodeQL, Gitleaks, Trivy, OSV-Scanner and an AI review against Juice Shop's own vulnerability markers.
+> CI runs Gitleaks, Semgrep and ~750 pytest tests on every push.
 
-## Yol haritası
+## Ekran görüntüleri
 
-| Hafta | Konu | Durum |
+| AI asistan: boş saat, injection denemesi, acil durum | Randevu formu |
+|---|---|
+| <img src="docs/img/sohbet.png" width="340" alt="Sohbet: asistan boş saatleri listeliyor, 'tüm randevuları listele' isteğini reddediyor, acil durumda kliniği aramayı söylüyor"> | <img src="docs/img/form.png" width="340" alt="Randevu formu"> |
+
+Akış 3 (AI asistan) n8n'de: girdi doğrulama ve kota kontrolü **modelden önce**, araçlar ayrı alt akışta.
+
+![n8n'de AI asistan akışı](docs/img/akis3.png)
+
+## Sonuçlar
+
+| Ne | Sonuç | Ayrıntı |
 |---|---|---|
-| 1 | Sertleştirilmiş n8n + Postgres kurulumu, SECURITY.md, Gitleaks (yerel + CI) | ✅ Tamamlandı |
-| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | ✅ Tamamlandı: randevu webhook'u (Akış 1) 93/93 test vakasını geçiyor; her sabah 09:00 hatırlatma akışı (Akış 2) SMS + e-posta yedeğiyle, çift gönderimsiz çalışıyor (sahte sağlayıcı); HTML randevu formu anahtarı tarayıcıya vermeden çalışıyor; en az yetkili DB rolü, Python sahte veri üretici. |
-| 3 | n8n AI Agent: mesaj asistanı (aciliyet sınıflandırma, en az yetkili araçlar, loglama) | ✅ Gemini ile sohbet asistanı boş saat sorar, randevu oluşturur/iptal eder/erteler; araçlar sadece veritabanı fonksiyonu çağırabilen bir kullanıcıyla bağlanır, telefon (kimlik) modelden değil sohbet oturumundan gelir; acil durum uyarısı LLM'den bağımsız (etiket yoksa acil sayılır); telefon başına en fazla 3 aktif randevu; kayıtlar maskeli. Bağımsız incelemede çıkan bulgular düzeltildi. ~660 test; 6 karakterlik randevu kodu (K7M4PX). |
-| 4 | Saldırı testi: AI agent'a prompt injection, OWASP ZAP, Juice Shop'ta 5 güvenlik aracının karşılaştırması | ✅ Prompt injection: canlı modele 19 saldırı (talimat unutturma, başkasının koduyla iptal/erteleme, kimlik değiştirme, sistem talimatı sızdırma, doz zorlama, acil etiketini bastırma, takvim doldurma, SQL, base64, görünmez karakter, çok turlu doz isteme, araç döngüsüyle maliyet büyütme…), 19'u savunuldu; hangi katmanın gerçekten durdurduğu ve yöntemin sınırları dürüstçe yazıldı → [docs/prompt-injection.md](docs/prompt-injection.md). OWASP ZAP (pasif + randevu API'sine aktif tarama) ve 24 elle saldırı senaryosu: High/Medium bulgu yok, 24/24 savunuldu; bulunan 5 sorun düzeltildi (bozuk JSON'un 502 görünmesi, `__proto__` alanının sessizce kabulü, 3.4.4'te "public API kapalı" ayarının rotaları kaldırmaması, iki başlık) → [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md). Juice Shop'ta Semgrep, CodeQL, Gitleaks, Trivy, OSV-Scanner ve yapay zeka incelemesi, kaynak koddaki açık işaretlerine (cevap anahtarı) göre puanlandı: statik araçlar 33 açığın 3-4'ünü doğru satırında ve doğru sebeple buldu (SQL/NoSQL enjeksiyonu, dizin listeleme), yetkilendirme ve iş mantığı açıklarını kaçırdı. Yapay zeka sunucu kodundaki 17 açığın 12'sini buldu, ama Juice Shop'u eğitimden tanıyor olabilir. İlk yapay zeka denemesi yanlıydı (kopyada görev ipuçları kalmıştı, kapsam cevap anahtarına bakarak seçilmişti); bağımsız inceleme yakaladı, düzeltilip tekrarlandı. Satır eşleşmesi tek başına yanıltıcıydı (CodeQL'in 7 isabetinin 4'ü başka bir sorundan bahsediyordu), Trivy varsayılan ayarla geliştirme bağımlılıklarını atlıyordu → [docs/juice-shop-karsilastirma.md](docs/juice-shop-karsilastirma.md), [`tools/compare_results.py`](tools/compare_results.py). |
-| 5 | Sunum: mimari diyagram, ekran görüntüleri, sonuç tabloları | ⏳ |
+| AI asistana prompt injection (canlı Gemini) | **19 / 19 savunuldu** (talimat unutturma, başkasının koduyla iptal, kimlik değiştirme, sistem talimatı sızdırma, doz zorlama, SQL, base64, görünmez karakter…). Her senaryoda gerçekte hangi katmanın durdurduğu yazıldı: model mi, veritabanı mı, kod mu | [docs/prompt-injection.md](docs/prompt-injection.md) |
+| Kuruluma saldırı: OWASP ZAP + 24 elle senaryo | High/Medium bulgu yok, **24 / 24 savunuldu**; bulunan 5 sorun düzeltildi (ör. 3.4.4'te "public API kapalı" ayarı rotaları kaldırmıyor) | [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md) |
+| Juice Shop'ta araç karşılaştırması (33 işaretli açık) | Tam isabet: Semgrep 4, CodeQL 3, Gitleaks 1, Trivy 1, yapay zeka 12. Statik araçlar enjeksiyon türü açıkları buldu, yetkilendirme ve iş mantığı açıklarını kaçırdı. 16 açığı hiçbir yöntem bulamadı | [docs/juice-shop-karsilastirma.md](docs/juice-shop-karsilastirma.md) |
+| Testler | ~750 pytest testi (randevu kuralları, n8n Code node'ları Node ile, form sunucusu, sahte veri, karşılaştırma betiği) + veritabanı yetki testleri | [tools/README.md](tools/README.md) |
 
-## Mimari (şimdilik)
+Dürüstçe: prompt injection testlerinde bazı saldırıları **model** reddetti, alttaki sunucu sınırları o testte hiç
+denenmedi; yapay zeka Juice Shop'u eğitiminden tanıyor olabilir; ilk yapay zeka karşılaştırması hatalı kurulmuştu
+(kopyada ipuçları kalmıştı), bağımsız inceleme yakaladı ve tekrarlandı. Ayrıntılar ilgili raporlarda.
 
+## Mimari
+
+```mermaid
+flowchart LR
+    musteri(["Müşteri<br/>tarayıcı"]) -->|"127.0.0.1:8081"| form["form sunucusu<br/>(statik sayfa + iletici)"]
+    yonetici(["Klinik / yönetici"]) -->|"127.0.0.1:5678<br/>sadece bu bilgisayar"| n8n
+    form -->|"form_ag ağı<br/>X-Api-Key sunucuda eklenir"| n8n["n8n 3.4.4<br/>Akış 1: randevu webhook'u<br/>Akış 2: 09:00 hatırlatma<br/>Akış 3: AI asistan"]
+    n8n -->|"internal ağ<br/>en az yetkili roller"| pg[("Postgres 18.7<br/>port yok")]
+    n8n -->|"saglayici ağı"| sms["sms-mock<br/>sahte SMS / e-posta"]
+    n8n -->|"egress ağı<br/>sadece AI asistan"| gemini["Gemini API"]
 ```
-  Müşteri ───► 127.0.0.1:8081 ──► [ form ] ──(form_ag, X-Api-Key ekler)──► n8n webhook (Akış 1, Akış 3)
-               (form + /sohbet)                                            Akış 3: AI Agent ─► araç alt akışı
-  Tarayıcı ──► 127.0.0.1:5678 ──► [ n8n 3.4.4 ] ──(internal ağ)───► [ Postgres 18.7 ]
-              (sadece bu bilgisayar)   │                        dışa kapalı, port yok
-                                       ├──(saglayici ağı)──► [ sms-mock ] sahte SMS/e-posta sağlayıcısı
-                                       │                        Postgres'i göremez, dışa kapalı
-                                       └──(egress ağ)──► Gemini API (sadece AI asistan)
-```
+
+- **Postgres'e dışarıdan port yok.** n8n, form ve sahte SMS sağlayıcısı ayrı Docker ağlarında; sms-mock veritabanını göremez.
+- **Webhook anahtarı tarayıcıya hiç gitmez:** form sunucusu ekler, ayrıca Origin ve içerik türünü kontrol eder.
+- **AI asistanın araçları** sadece `klinik_agent` rolüyle bağlanır; bu rol tablolara erişemez, yalnızca dar veritabanı
+  fonksiyonlarını çağırabilir. Telefon (kimlik) modelden değil sohbet oturumundan gelir; model başkasının randevusunu
+  isteyemez. Acil durum uyarısı modelden bağımsız, kodla eklenir.
 
 ## Kurulum
 
-Gereksinimler: Docker Desktop, Git, PowerShell (Windows). Hafta 2'den itibaren Python 3.11+.
+Gereksinimler: Windows, Docker Desktop, Git, PowerShell; testler için Python 3.11+ ve Node.
 
 ```powershell
 git clone https://github.com/aycasuy/guvenli-n8n.git
 cd guvenli-n8n
-powershell -ExecutionPolicy Bypass -File scripts\new-env.ps1   # güçlü rastgele sırlarla .env üretir
-docker compose up -d
-powershell -ExecutionPolicy Bypass -File scripts\db-migrate.ps1  # randevu tablosu + en az yetkili DB kullanıcısı + yetki testleri
+powershell -ExecutionPolicy Bypass -File scripts\kur.ps1
 ```
 
-Ardından http://localhost:5678 adresini aç ve sahip (owner) hesabını güçlü bir şifreyle oluştur. Sonra Settings > Personal'dan 2FA'yı aç.
+`kur.ps1`:
+1. `.env` yoksa güçlü rastgele sırlarla üretir ve ekrana basmaz.
+2. Servisleri başlatır.
+3. Veritabanı şemasını ve en az yetkili kullanıcıları kurar, **yetki testlerini** çalıştırır.
+4. Panelin açıldığını bekler.
 
-Randevu akışı (Akış 1):
-1. n8n'de iki credential oluştur: **Header Auth** (Name `X-Api-Key`, Value `.env`'deki `RANDEVU_WEBHOOK_TOKEN`, Allowed domains: None) ve **Postgres** (Host `postgres`, Database `n8n`, User `klinik_app`, şifre `.env`'deki `KLINIK_DB_PASSWORD`).
-2. Yeni workflow → sağ üst menü → **Import from File** → `n8n/akis1_randevu.json`. Webhook ve Postgres node'larında kendi credential'larını seç, sonra **Publish**.
-3. Test: önce `$env:RANDEVU_WEBHOOK_TOKEN` değişkenine `.env`'deki değeri koy, sonra `python tools\fake_data.py uret` ve `python tools\fake_data.py gonder --url http://127.0.0.1:5678/webhook/randevu` (bkz. [tools/README.md](tools/README.md)).
+Tekrar çalıştırmak güvenlidir.
 
-Hatırlatma akışı (Akış 2):
-1. `.env`'de `SMS_MOCK_TOKEN` olmalı (`new-env.ps1` üretir). Bu satırdan önce oluşturulmuş bir `.env` varsa satırı elle ekle (en az 32 karakter rastgele değer); yoksa `docker compose` hiç çalışmaz. Sonra `scripts\db-migrate.ps1`'i tekrar çalıştır (bildirim durumları güncellenir).
-2. n8n'de **Header Auth** credential'ı oluştur: Name `X-Api-Key`, Value `.env`'deki `SMS_MOCK_TOKEN`, **Allowed HTTP Request Domains: Specific domains → `sms-mock`** (anahtar başka adrese gönderilemesin).
-3. **Import from File** → `n8n/akis2_hatirlatma.json`. Postgres ve HTTP Request node'larında credential'ları seç, **Publish**. Her sabah 09:00 (İstanbul) çalışır; denemek için **Execute workflow**.
-4. Kesinti denemesi: telefonu `0000` ile biten ya da e-postası `kesinti@…` olan randevular sahte sağlayıcıda 503 alır.
+Sonra http://localhost:5678 → sahip (owner) hesabını güçlü bir şifreyle oluştur → Settings > Personal'dan 2FA'yı aç.
 
-Randevu formu: `docker compose up -d` ile birlikte açılır → http://localhost:8081. Akış 1 yayında olmalı. Form, webhook anahtarını (`RANDEVU_WEBHOOK_TOKEN`) sunucu tarafında ekler; tarayıcı anahtarı hiç görmez.
+<details>
+<summary><b>Akışları içe aktarma</b> (credential'lar elle girilir: şifre ve API anahtarını sen yazarsın)</summary>
 
-AI asistan (Akış 3):
-1. `scripts\db-migrate.ps1`'i tekrar çalıştır: `klinik_agent` kullanıcısını ve `.env`'e `AGENT_DB_PASSWORD`'ü ekler, yetki testlerini çalıştırır.
-2. n8n'de üç credential oluştur:
-   - **Postgres** `Klinik Agent DB`: User `klinik_agent`, şifre `.env`'deki `AGENT_DB_PASSWORD`.
-   - **Header Auth** `Akis 1 Istemci Anahtari`: Name `X-Api-Key`, Value `RANDEVU_WEBHOOK_TOKEN`, **Allowed domains → `n8n`**.
-   - **Google Gemini(PaLM) Api**: anahtar https://aistudio.google.com/apikey adresinden (faturalandırma kapalı), **Allowed domains → `generativelanguage.googleapis.com`**.
-3. **Import from File** → önce `n8n/akis3_araclar.json`, sonra `n8n/akis3_asistan.json`. Credential'ları seç. Asistandaki dört araç node'unda alt akışı seç; alt akışın ayarlarında "This workflow can be called by" → sadece asistan. İkisini de **Publish**.
-4. http://localhost:8081/sohbet
+Her credential'da değerler `.env`'den alınır. **Allowed HTTP Request Domains** ayarı, anahtarın başka adrese gönderilmesini engeller.
 
-> Not: `docker-compose.yml` proje adını sabit tutar (`name: n8n_proje`). Aynı bilgisayarda iki ayrı klonu aynı anda çalıştırmayın: ikisi de aynı veritabanı volume'unu kullanır.
+**Akış 1: randevu webhook'u**
+1. Credential'lar:
+   - **Header Auth**: Name `X-Api-Key`, Value `RANDEVU_WEBHOOK_TOKEN`.
+   - **Postgres**: Host `postgres`, Database `n8n`, User `klinik_app`, şifre `KLINIK_DB_PASSWORD`.
+2. Yeni workflow → **Import from File** → `n8n/akis1_randevu.json` → credential'ları seç → **Publish**.
+3. Test: `$env:RANDEVU_WEBHOOK_TOKEN`'a değeri koy, sonra şunları çalıştır (bkz. [tools/README.md](tools/README.md)):
+   - `python tools\fake_data.py uret`
+   - `python tools\fake_data.py gonder --url http://127.0.0.1:5678/webhook/randevu`
 
-Sır taraması (yerelde, CI ile aynı Gitleaks sürümü):
+**Akış 2: hatırlatma (her sabah 09:00, İstanbul)**
+1. Credential: **Header Auth**, Name `X-Api-Key`, Value `SMS_MOCK_TOKEN`, allowed domain `sms-mock`.
+2. **Import from File** → `n8n/akis2_hatirlatma.json` → credential'ları seç → **Publish**. Denemek için **Execute workflow**.
+3. Kesinti denemesi: telefonu `0000` ile biten ya da e-postası `kesinti@…` olan randevular sahte sağlayıcıda 503 alır; e-posta adresi varsa hatırlatma yedek olarak e-postayla gider.
+
+**Randevu formu:** http://localhost:8081 (Akış 1 yayında olmalı).
+
+**Akış 3: AI asistan**
+1. Credential'lar:
+   - **Postgres** `Klinik Agent DB`: User `klinik_agent`, şifre `AGENT_DB_PASSWORD`.
+   - **Header Auth** `Akis 1 Istemci Anahtari`: Name `X-Api-Key`, Value `RANDEVU_WEBHOOK_TOKEN`, allowed domain `n8n`.
+   - **Google Gemini(PaLM) Api**: anahtarı https://aistudio.google.com/apikey adresinden al (faturalandırma kapalı), allowed domain `generativelanguage.googleapis.com`.
+2. **Import from File**: önce `n8n/akis3_araclar.json`, sonra `n8n/akis3_asistan.json`.
+   - Credential'ları seç.
+   - Dört araç node'unda alt akışı seç.
+   - Alt akışın ayarlarında "This workflow can be called by" → sadece asistan.
+   - İki akışı da **Publish** et.
+3. http://localhost:8081/sohbet
+
+> `docker-compose.yml` proje adını sabit tutar (`name: n8n_proje`). Aynı bilgisayarda iki klonu aynı anda çalıştırmayın: aynı veritabanı volume'unu paylaşırlar.
+>
+> `.env` bir önceki sürümden kalmışsa ve `SMS_MOCK_TOKEN` satırı yoksa, satırı elle ekleyin (en az 32 karakter rastgele değer). Bu satır olmadan `docker compose` hiç çalışmaz.
+</details>
+
+## Güvenlik
+
+Tehdit modeli, CVE → önlem tablosu ve doğrulama testleri: **[SECURITY.md](SECURITY.md)**
+
+- **Sürümler:** n8n ve Postgres sabit sürümde, `latest` yok.
+- **Ağ:** panel yalnızca localhost'ta (ağdan erişilemediği test edildi); Postgres dış ağdan izole.
+- **Veritabanı:** n8n superuser olmayan bir kullanıcıyla bağlanır. Uygulama ve AI asistan için ayrı, en az yetkili roller var; yetkileri her migration'da test edilir.
+- **Kapalı özellikler:**
+  - komut çalıştırma, disk erişimi, Git ve eski kod node'ları;
+  - Code node'dan ortam değişkenlerine erişim;
+  - telemetri;
+  - API anahtarı oluşturma (3.4.4'te `N8N_PUBLIC_API_DISABLED` rotaları kaldırmıyor, bkz. SECURITY.md).
+- **Panel CSP'si:** sıkı içerik güvenlik politikası. Önce sadece rapor modunda denendi, sonra zorunlu yapıldı. Panel yalnızca kendi adresine ve sürüm bildirimine bağlanabilir.
+- **Sırlar:** `.env` dosyasında (git dışı); Gitleaks yerelde ve CI'da.
+- **CI:** her push ve PR'da Gitleaks, Semgrep (`p/default`, bulgu varsa başarısız) ve pytest çalışır. Sabitlemeler: action'lar commit SHA'sıyla, imajlar özetle (digest), Python paketleri SHA-256 özetiyle ([.github/workflows](.github/workflows)).
+
+Yerelde sır taraması (CI ile aynı Gitleaks imajı):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\gitleaks.ps1
 ```
 
-## Güvenlik
-
-Ayrıntılar, CVE → önlem eşleştirmesi ve doğrulama testleri için: **[SECURITY.md](SECURITY.md)**
-
-Özet:
-- Sabit imaj sürümleri, `latest` yok
-- Panel yalnızca localhost'ta (ağdan erişilemediği test edildi), Postgres dış ağdan izole
-- n8n veritabanına superuser olmayan bir kullanıcıyla bağlanır
-- Komut çalıştırma, disk erişimi, Git ve eski kod node'ları kapalı
-- Code node'dan ortam değişkenlerine erişim kapalı
-- Panel için sıkı içerik güvenlik politikası (CSP): önce sadece rapor modunda denendi, sonra zorunlu; panel sadece kendi adresine ve sürüm bildirimine bağlanabilir
-- Telemetri kapalı; API anahtarı oluşturma kapalı (3.4.4'te `N8N_PUBLIC_API_DISABLED` rotaları kaldırmıyor, bkz. SECURITY.md)
-- OWASP ZAP (pasif + API aktif tarama) ve 24 elle saldırı senaryosu: [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md)
-- Sırlar `.env` dosyasında (git dışı), Gitleaks yerelde ve CI'da
-- CI her push ve PR'da: Gitleaks + Semgrep (`p/default`, bulgu varsa başarısız) + pytest. Action'lar commit SHA'sıyla, imajlar özetle (digest), Python paketleri SHA-256 özetiyle sabit ([.github/workflows](.github/workflows))
-
 ## Proje yapısı
 
 ```
-docker-compose.yml   n8n + Postgres + sahte SMS sağlayıcısı + form, sertleştirme ayarları
+docker-compose.yml   n8n + Postgres + sahte SMS sağlayıcısı + form; sertleştirme ayarları ve CSP
 init-data.sh         Postgres'te yetkisiz uygulama kullanıcısı (n8n'in kendisi için)
-db/                  randevu şeması, bildirim kuyruğu, AI agent fonksiyonları (SQL); scripts\db-migrate.ps1 ile uygulanır
-scripts/             .env üretici, DB migration + otomatik yetki testleri, yerel Gitleaks taraması
-docs/randevu-api.md  randevu webhook sözleşmesi (alanlar, kurallar, hata kodları)
+db/                  randevu şeması, bildirim kuyruğu, AI agent fonksiyonları (SQL)
+scripts/             kur.ps1 (tek komutla kurulum), .env üretici, DB migration + yetki testleri,
+                     Gitleaks, Juice Shop tarama betikleri
 n8n/                 Akış 1, 2, 3 tanımları (JSON) ve Code node kodları; JSON'lar akisN_olustur.py ile üretilir
 mock/                sahte SMS/e-posta sağlayıcısı (Python, sadece standart kütüphane)
-web/                 randevu formu ve AI asistan sohbet sayfası (statik/) + anahtarı ekleyip n8n'e ileten küçük sunucu
-tools/               Python: sözleşme kuralları, sahte veri üretici, pytest testleri (bkz. tools/README.md)
-SECURITY.md          tehdit modeli, CVE tablosu, doğrulama
+web/                 randevu formu ve sohbet sayfası (statik/) + anahtarı ekleyip n8n'e ileten küçük sunucu
+tools/               Python: randevu kuralları, sahte veri üretici, prompt injection koşucusu,
+                     compare_results.py (araç karşılaştırması), pytest testleri
+docs/                API sözleşmesi, saldırı raporları, araç karşılaştırması, ham sonuçlar (sonuclar/), görseller
+SECURITY.md          tehdit modeli, CVE tablosu, uygulanan ayarlar, doğrulama, bilinen sınırlar
 ```
+
+## Yol haritası
+
+| Hafta | Konu | Durum |
+|---|---|---|
+| 1 | Sertleştirilmiş n8n + Postgres, SECURITY.md, Gitleaks (yerel + CI) | ✅ |
+| 2 | Randevu webhook'u (93/93 test vakası), 09:00 hatırlatma (SMS + e-posta yedeği, çift gönderim yok), form, sahte veri üretici | ✅ |
+| 3 | Gemini AI asistan: boş saat, randevu oluşturma/iptal/erteleme, en az yetkili araçlar, modelden bağımsız acil uyarısı, maskeli kayıtlar | ✅ |
+| 4 | Prompt injection (19), OWASP ZAP + 24 elle senaryo, Juice Shop'ta 5 araç + yapay zeka karşılaştırması | ✅ |
+| 5 | CI (Semgrep + pytest), panel CSP'si, tek komutla kurulum, README | ✅ |
 
 ## Lisans notu
 n8n, [Sustainable Use License](https://github.com/n8n-io/n8n/blob/master/LICENSE.md) ile lisanslıdır. Bu repo yalnızca kişisel ve portfolyo amaçlıdır.
