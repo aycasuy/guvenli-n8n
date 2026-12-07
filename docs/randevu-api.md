@@ -55,8 +55,10 @@ Ek kurallar:
 |---|---|---|
 | `201` | `{"takip_kodu": "<uuid>", "randevu_zamani": "..."}` | Randevu oluşturuldu |
 | `400` | `{"hata": "<KOD>", "mesaj": "<Türkçe açıklama>"}` | Doğrulama hatası |
-| `401` / `403` | (n8n'in kendi yanıtı) | Token yok veya yanlış |
+| `403` | `Authorization data is wrong!` (n8n'in kendi yanıtı) | Token yok veya yanlış |
 | `409` | `{"hata": "SLOT_DOLU", "mesaj": "..."}` | O saatte aktif bir randevu zaten var |
+| `422` | (n8n'in kendi yanıtı) | Gövde JSON olarak çözülemedi (n8n, akış başlamadan reddeder) |
+| `500` | `{"hata": "SUNUCU_HATASI", "mesaj": "..."}` | Veritabanına yazılamadı (ayrıntı yanıta konmaz) |
 
 **Hata yanıtları asla veritabanı hata metnini içermez.** Postgres hata ayrıntısı satırın tamamını (telefon dahil) içerdiği için yanıtlara konmaz.
 
@@ -85,3 +87,10 @@ Bir istekte birden fazla hata varsa **ilk** hata döner. Kontrol sırası:
 4. Alanlar, istek tablosundaki sırayla. Her alanda önce tür, sonra karakter, sonra uzunluk, sonra biçim kontrol edilir. Zaman alanı için ayrıca geçmiş/ileri tarih, mesai ve slot kontrolleri yapılır.
 
 `SLOT_DOLU` en son, veritabanına yazarken ortaya çıkar.
+
+### n8n'e özgü davranışlar (canlı test edildi)
+
+- **Bozuk JSON** akışa hiç ulaşmaz: n8n `422` döner. **Boş gövde** n8n'de `{}` olur, bu yüzden `EKSIK_ALAN` döner.
+- **Sıkıştırılmış gövde** (`Content-Encoding: gzip`): n8n gövdeyi açar ama `Content-Length` sıkıştırılmış boyutu gösterir.
+  Bu yüzden 4 KB sınırı açılmış gövdeye de uygulanır (459 baytlık gzip, 300 KB'lık metne açılıyordu → `GECERSIZ_GOVDE`).
+- Akış: [n8n/akis1_randevu.json](../n8n/akis1_randevu.json), doğrulama kodu: [n8n/akis1_dogrulama.js](../n8n/akis1_dogrulama.js).

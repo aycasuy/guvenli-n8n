@@ -79,6 +79,13 @@ services:
       N8N_PUBLIC_API_DISABLED: "true"
       N8N_PUBLIC_API_SWAGGERUI_DISABLED: "true"
 
+      # --- Çalıştırma kayıtları (içlerinde telefon, e-posta ve X-Api-Key başlığı olur) ---
+      # Kaydedilmeyen (başarılı) çalıştırmalar "silindi" işaretlenir ama veri, silme turu dönene kadar
+      # durur. Tur varsayılan 15 dakikada bir; 1 dakikaya indirildi.
+      EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL: "1"
+      # Hatalı çalıştırmalar hata ayıklamak için saklanır: 14 gün yerine 7 gün (saat cinsinden).
+      EXECUTIONS_DATA_MAX_AGE: "168"
+
       # --- Telemetri ve dışarıya giden gereksiz bağlantılar ---
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_TEMPLATES_ENABLED: "false"

@@ -51,10 +51,13 @@ ZAMAN_RE = re.compile(
 #  - Yön değiştirme (bidi) karakterleri   (metni ters gösterip kandırma, "Trojan Source")
 #  - Tek başına kalmış UTF-16 vekil (surrogate) kodları (geçersiz Unicode; DB'ye yazılamaz)
 YASAK_KARAKTER_RE = re.compile(
-    "[\x00-\x1f\x7f-\x9f  ‪-‮⁦-⁩\ud800-\udfff]"
+    "[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff]"
 )
 # Kırpılırken boşluk sayılan görünmez karakterler (sadece bunlardan oluşan ad "boş"tur).
-GORUNMEZ = "​‌‍⁠﻿"
+GORUNMEZ = "\u200b\u200c\u200d\u2060\ufeff"
+
+# str.strip()'in boşluk saydığı tüm karakterler + görünmez karakterler.
+_KIRPILAN = "".join(chr(c) for c in range(0x3001) if chr(c).isspace()) + GORUNMEZ
 
 # alan: (en az, en çok) — kırpılmış uzunluk
 UZUNLUK = {
@@ -75,8 +78,12 @@ class Hata(Exception):
 
 
 def kirp(metin: str) -> str:
-    """Baştaki/sondaki boşlukları VE görünmez karakterleri kırpar."""
-    return metin.strip().strip(GORUNMEZ).strip()
+    """Baştaki/sondaki boşlukları VE görünmez karakterleri tek kümede kırpar.
+
+    Tek küme: "\u200b \u200b" gibi sırayla dizilmiş karışık değer de tamamen boşalır
+    (sözleşme: sadece görünmez karakterden oluşan alan boştur).
+    """
+    return metin.strip(_KIRPILAN)
 
 
 def _bos_mu(deger: object) -> bool:
