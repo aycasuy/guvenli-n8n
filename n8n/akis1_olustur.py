@@ -16,7 +16,9 @@ INSERT = """-- Sorgu metni sabit; değerler $1..$8 yer tutucularına node taraf�
 -- yerleştirilir. Kullanıcı verisi SQL komutu olarak çalışamaz (SQL injection yok).
 -- Tek komut, iki kayıt (transactional outbox): randevu ve kliniğe "yeni randevu" bildirimi
 -- birlikte yazılır ya da hiçbiri yazılmaz (db/002_klinik_bildirimler.sql).
--- ON CONFLICT DO NOTHING: slot doluysa hata yerine boş takip_kodu döner, sonraki If 409 verir.
+-- ON CONFLICT (slot) DO NOTHING: slot doluysa hata yerine boş takip_kodu döner, sonraki If 409 verir.
+-- Hedef açıkça yazılı: başka bir benzersizlik çakışması (randevu kodu, çok nadir) "slot dolu" diye
+-- yutulmasın, hata çıkışına (500) gitsin.
 -- Böylece Postgres hata metni (telefon dahil satırın tamamını içerir) hiçbir yere taşınmaz.
 -- Telefon başına en fazla 3 aktif gelecek randevu (db/001, tetikleyici). Sorgu sayıyı
 -- önceden bakar ki kullanıcı anlamlı bir 409 alsın; aynı anda gelen iki istekte sayım
@@ -29,16 +31,17 @@ WITH sayi AS (
     (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, sebep, randevu_zamani, kvkk_onay)
   SELECT $1, $2, $3, $4, $5, $6, $7::timestamptz, $8
    WHERE (SELECT n FROM sayi) < 3
-  ON CONFLICT DO NOTHING
-  RETURNING id, takip_kodu
+  ON CONFLICT (randevu_zamani) WHERE durum = 'aktif' DO NOTHING
+  RETURNING id, kisa_kod
 ), bildirim AS (
   -- Mesaj metnini veritabanı şablondan üretir (trigger); akış sadece türü ve kanalı söyler.
   INSERT INTO klinik.bildirimler (randevu_id, tur, kanal)
   SELECT id, 'yeni_randevu', 'klinik' FROM yeni
 )
--- Her zaman tek satır: takip_kodu (yazıldıysa) ve cok_randevu (sınır doluysa true).
+-- Her zaman tek satır: takip_kodu (yazıldıysa; kullanıcıya gösterilen 6 karakterlik randevu
+-- kodu, db/001) ve cok_randevu (sınır doluysa true).
 -- takip_kodu boş ve cok_randevu false ise slot doludur (ON CONFLICT), 409 SLOT_DOLU.
-SELECT (SELECT y.takip_kodu FROM yeni y) AS takip_kodu,
+SELECT (SELECT y.kisa_kod FROM yeni y) AS takip_kodu,
        (SELECT n FROM sayi) >= 3 AS cok_randevu;"""
 
 PARAMS = ("={{ [ $json.veri.sahip_adi, $json.veri.telefon, $json.veri.eposta, $json.veri.hayvan_adi, "

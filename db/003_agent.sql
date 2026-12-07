@@ -13,15 +13,15 @@
 --  * Kimlik = sohbet kanalının telefonu. Gerçekte WhatsApp, mesajı atan numarayı kendisi
 --    bildirir; yapay zeka bu numarayı DEĞİŞTİREMEZ. n8n, telefonu fonksiyona agent'ın
 --    ürettiği metinden değil, sohbet oturumundan verir. Bu yüzden iptal/erteleme sadece
---    "takip kodu + o telefona ait randevu" ile olur: başkasının randevusuna dokunulamaz.
+--    "randevu kodu + o telefona ait randevu" ile olur: başkasının randevusuna dokunulamaz.
 --    (Demo sohbet sayfasında telefon doğrulanmıyor; SECURITY.md'de kalan risk olarak yazılı.)
 --  * Hata mesajları ayrım yapmaz: "kod yok", "kod başkasının", "zaten iptal" hepsi
---    BULUNAMADI. Böylece takip kodlarının var olup olmadığı yoklanamaz. Başarısız denemeler
+--    BULUNAMADI. Böylece randevu kodlarının var olup olmadığı yoklanamaz. Başarısız denemeler
 --    sayılır: telefon başına saatte 5'ten sonra COK_DENEME.
 --  * Erteleme = eski randevuyu iptal + yeni randevu, TEK işlemde. Yeni saat doluysa hiçbir
---    şey değişmez (eski randevu korunur). Yeni randevuya yeni takip kodu verilir ve kliniğe
+--    şey değişmez (eski randevu korunur). Yeni randevuya yeni randevu kodu verilir ve kliniğe
 --    "yeni randevu" bildirimi kuyruğa yazılır; hatırlatma Akış 2'de yeni saate göre oluşur.
---  * Sohbet kaydı: kişisel veri maskelenerek (telefon, e-posta, takip kodu) veritabanı
+--  * Sohbet kaydı: kişisel veri maskelenerek (telefon, e-posta, randevu kodu) veritabanı
 --    tarafından yazılır; n8n'de maskelemeyi unutmak kaydı açığa çıkarmaz. 30 gün saklanır.
 --  * Maliyet: günlük toplam ve telefon başına mesaj sınırı (LLM çağrısından ÖNCE kontrol).
 
@@ -114,7 +114,7 @@ CREATE OR REPLACE FUNCTION agent._basarisiz(p_telefon text) RETURNS void
     DELETE FROM agent.basarisiz_deneme WHERE zaman < now() - interval '1 day';
 $$;
 
--- Kişisel veriyi maskeler: telefon, e-posta, takip kodu (iptal için anahtar sayılır).
+-- Kişisel veriyi maskeler: telefon, e-posta, takip/randevu kodu (iptal için anahtar sayılır).
 -- İsimler güvenilir biçimde maskelenemez; bu yüzden kayıt 30 gün tutulur (SECURITY.md).
 -- Önce maskelenir, SONRA kısaltılır: kesilen bir numara maskelenmeden kalmaz.
 CREATE OR REPLACE FUNCTION agent.maskele(p text) RETURNS text
@@ -122,8 +122,18 @@ CREATE OR REPLACE FUNCTION agent.maskele(p text) RETURNS text
     SELECT left(
         regexp_replace(
           regexp_replace(
-            regexp_replace(coalesce(p, ''),
-              '[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}', '[TAKIP_KODU]', 'g'),
+            regexp_replace(regexp_replace(
+              regexp_replace(coalesce(p, ''),
+                '[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}', '[TAKIP_KODU]', 'g'),
+              -- Randevu kodu (db/001). Arama (_randevu_bul) iki yazılışı kabul eder; ikisi de maskelenir:
+              -- 1) Bitişik: harf VE rakam içeren, 6+ karakterlik her kelime. Türkçe ek kesme işaretsiz
+              --    yazılsa da ("K7M4PXi") ya da JSON kaçışından önüne harf gelse de ("nK7M4PX") bütün
+              --    kelime maskelenir. Bedeli: "15yaşında" gibi bitişik yazımlar da maskelenir (okunurluk
+              --    kaybı, sızıntıdan iyidir). Sadece harf ya da sadece rakam olan kelimeler kalır.
+              --    İleri bakışlar [[:alnum:]]* ile kelimenin dışına çıkamaz.
+              '(?<![[:alnum:]])(?=[[:alnum:]]*[0-9])(?=[[:alnum:]]*[[:alpha:]])[[:alnum:]]{6,}', '[KOD]', 'g'),
+              -- 2) Ortada tek tire/boşlukla ("K7M-4PX", "k7m 4pxi"); ekiyle birlikte maskelenir.
+              '(?<![[:alnum:]])(?=[A-Za-z]{0,3}[ -]?[A-Za-z]{0,3}[2-9])(?=[2-9]{0,3}[ -]?[2-9]{0,3}[A-Za-z])[2-9A-HJ-NP-Za-hj-np-z]{3}[ -][2-9A-HJ-NP-Za-hj-np-z]{3}[[:alnum:]]*', '[KOD]', 'g'),
             '[^[:space:]@<>()]+@[^[:space:]@<>()]+', '[EPOSTA]', 'g'),
           -- 10 ve üstü haneli her numara, rakamlar arasında en fazla iki boşluk/nokta/tire/parantez
           -- olsa da (0532 123 45 67, +90 (532) 123-45-67, 0090532..., sabit hat, IBAN'ın rakamları).
@@ -133,28 +143,22 @@ CREATE OR REPLACE FUNCTION agent.maskele(p text) RETURNS text
         1000)
 $$;
 
--- Takip kodundan bu telefona ait, gelecekteki, aktif randevuyu bulur (yoksa NULL).
---  * Tam kod (uuid): önce uuid'ye çevrilir, böylece arama benzersiz indeksi kullanır
---    (takip_kodu::text ile karşılaştırma her satırı çevirip tüm tabloyu tarardı).
---  * Kısa kod (ilk 8 karakter): hatırlatma SMS'inde ve klinik mesajında sadece bu yazar.
---    Sadece BU TELEFONUN aktif randevuları arasında aranır ve tam olarak bir eşleşme
---    gerekir. 8 onaltılık hane ~4 milyar ihtimal; telefon başına saatte 5 deneme sınırıyla
---    tahmin edilemez.
+-- Randevu kodundan (6 karakter, db/001) bu telefona ait, gelecekteki, aktif randevuyu bulur.
+-- Yoksa NULL. Kod SADECE bu telefonun randevuları arasında aranır: başkasının kodunu bilmek
+-- yetmez. Kabul edilen yazılışlar: bitişik ("K7M4PX", "k7m4px") ya da ortada tek tire/boşluk
+-- ("K7M-4PX"). Bunlar maskele() ile aynıdır: kabul edilen her kod kayıtta maskelenir.
+-- 0/O ve 1/I alfabede yok; yazıldıysa kod geçersizdir (tahmin edip düzeltmeyiz).
 CREATE OR REPLACE FUNCTION agent._randevu_bul(p_telefon text, p_kod text) RETURNS bigint
     LANGUAGE plpgsql STABLE SET search_path = '' AS $$
 DECLARE
-    v_kod text := lower(btrim(coalesce(p_kod, '')));
+    v_kod text := upper(btrim(coalesce(p_kod, '')));
     v_id  bigint;
 BEGIN
-    IF v_kod ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    IF v_kod ~ '^[2-9A-HJ-NP-Z]{3}[ -]?[2-9A-HJ-NP-Z]{3}$' THEN
+        v_kod := replace(replace(v_kod, ' ', ''), '-', '');
         SELECT r.id INTO v_id FROM klinik.randevular r
-         WHERE r.takip_kodu = v_kod::uuid AND r.telefon = p_telefon
+         WHERE r.kisa_kod = v_kod AND r.telefon = p_telefon
            AND r.durum = 'aktif' AND r.randevu_zamani > now();
-    ELSIF v_kod ~ '^[0-9a-f]{8}$' THEN
-        SELECT min(r.id) INTO v_id FROM klinik.randevular r
-         WHERE r.telefon = p_telefon AND r.durum = 'aktif' AND r.randevu_zamani > now()
-           AND left(r.takip_kodu::text, 8) = v_kod
-        HAVING count(*) = 1;
     END IF;
     RETURN v_id;
 END;
@@ -224,9 +228,10 @@ CREATE OR REPLACE FUNCTION agent.randevu_ertele(p_telefon text, p_takip_kodu tex
 DECLARE
     v_eski klinik.randevular%ROWTYPE;
     v_yeni timestamptz := agent._zaman(p_yeni_tarih, p_yeni_saat);
-    v_kod  uuid;
+    v_kod  text;
     v_id   bigint;                -- yeni randevunun id'si
     v_eski_id bigint;
+    v_kisit text;
 BEGIN
     IF NOT agent._telefon_gecerli(p_telefon) THEN
         RETURN jsonb_build_object('sonuc', 'BULUNAMADI');
@@ -257,12 +262,18 @@ BEGIN
                                        sebep, randevu_zamani, kvkk_onay)
         VALUES (v_eski.sahip_adi, v_eski.telefon, v_eski.eposta, v_eski.hayvan_adi,
                 v_eski.hayvan_turu, v_eski.sebep, v_yeni, v_eski.kvkk_onay)
-        RETURNING id, takip_kodu INTO v_id, v_kod;
+        RETURNING id, kisa_kod INTO v_id, v_kod;
         INSERT INTO klinik.bildirimler (randevu_id, tur, kanal)
         VALUES (v_eski.id, 'iptal', 'klinik'), (v_id, 'yeni_randevu', 'klinik');
     EXCEPTION
         WHEN unique_violation THEN
-            RETURN jsonb_build_object('sonuc', 'SLOT_DOLU');
+            -- Sadece slot çakışması SLOT_DOLU'dur. Randevu kodu çakışması (eşzamanlı iki eklemede
+            -- aynı kodun çekilmesi, ~1/880 milyon) gerçek bir hatadır, olduğu gibi yükselir.
+            GET STACKED DIAGNOSTICS v_kisit = CONSTRAINT_NAME;
+            IF v_kisit = 'randevular_aktif_slot_tekil' THEN
+                RETURN jsonb_build_object('sonuc', 'SLOT_DOLU');
+            END IF;
+            RAISE;
         WHEN check_violation THEN
             RETURN jsonb_build_object('sonuc', 'GECERSIZ_ZAMAN');  -- mesai dışı / slot dışı
         WHEN SQLSTATE 'VK001' THEN
@@ -270,7 +281,7 @@ BEGIN
             -- olmaz; yine de araç hata yerine anlamlı bir sonuç döner.
             RETURN jsonb_build_object('sonuc', 'COK_RANDEVU');
     END;
-    RETURN jsonb_build_object('sonuc', 'ERTELENDI', 'yeni_takip_kodu', v_kod::text,
+    RETURN jsonb_build_object('sonuc', 'ERTELENDI', 'yeni_takip_kodu', v_kod,
         'randevu_zamani', to_char(v_yeni AT TIME ZONE 'Europe/Istanbul', 'YYYY-MM-DD HH24:MI'));
 END;
 $$;

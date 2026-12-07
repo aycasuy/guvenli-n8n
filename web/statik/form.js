@@ -103,7 +103,7 @@
         goster("basarili", [
           "Randevunuz alındı: " + veri.randevu_zamani.slice(0, 10).split("-").reverse().join(".") +
             " saat " + veri.randevu_zamani.slice(11, 16) + ".",
-          "Takip kodunuz: " + govde.takip_kodu,
+          "Randevu kodunuz: " + govde.takip_kodu + " (iptal veya erteleme için saklayın)",
           "Randevudan bir gün önce SMS ile hatırlatma göndereceğiz.",
         ]);
       } else {
