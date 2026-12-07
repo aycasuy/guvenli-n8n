@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Randevu Al - Demo Veteriner Kliniği</title>
+  <link rel="stylesheet" href="/form.css">
+  <script src="/form.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Randevu Al</h1>
+    <p class="not">Demo projesidir. Gerçek kişisel bilgi girmeyin.</p>
+
+    <form id="randevu-formu" novalidate>
+      <label for="sahip_adi">Adınız Soyadınız</label>
+      <input id="sahip_adi" name="sahip_adi" required minlength="2" maxlength="60" autocomplete="name">
+
+      <label for="telefon">Cep telefonu</label>
+      <input id="telefon" name="telefon" required inputmode="tel" maxlength="20" autocomplete="tel"
+             placeholder="0532 123 45 67">
+
+      <label for="eposta">E-posta <span class="istege">(isteğe bağlı, SMS gitmezse hatırlatma için)</span></label>
+      <input id="eposta" name="eposta" type="email" maxlength="254" autocomplete="email">
+
+      <label for="hayvan_adi">Hayvanınızın adı</label>
+      <input id="hayvan_adi" name="hayvan_adi" required maxlength="40">
+
+      <label for="hayvan_turu">Türü</label>
+      <select id="hayvan_turu" name="hayvan_turu" required>
+        <option value="">Seçin</option>
+        <option value="kedi">Kedi</option>
+        <option value="kopek">Köpek</option>
+        <option value="kus">Kuş</option>
+        <option value="tavsan">Tavşan</option>
+        <option value="diger">Diğer</option>
+      </select>
+
+      <label for="sebep">Ziyaret sebebi <span class="istege">(isteğe bağlı, kısaca)</span></label>
+      <textarea id="sebep" name="sebep" maxlength="200" rows="2"></textarea>
+
+      <div class="yan-yana">
+        <div>
+          <label for="tarih">Tarih</label>
+          <input id="tarih" name="tarih" type="date" required>
+        </div>
+        <div>
+          <label for="saat">Saat</label>
+          <select id="saat" name="saat" required></select>
+        </div>
+      </div>
+      <p class="istege">Pazartesi–Cumartesi, 09:00–17:30. En fazla 60 gün ileri.</p>
+
+      <label class="onay">
+        <input id="kvkk_onay" name="kvkk_onay" type="checkbox" required>
+        Bilgilerimin randevu ve hatırlatma için işlenmesini kabul ediyorum (KVKK).
+      </label>
+
+      <button type="submit" id="gonder">Randevu Al</button>
+    </form>
+
+    <div id="sonuc" role="status" aria-live="polite" hidden></div>
+  </main>
+</body>
+</html>

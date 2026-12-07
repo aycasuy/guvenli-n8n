@@ -204,6 +204,33 @@ Her sabah 09:00 → Hatirlatmalari Olustur (şimdi..yarının sonu, ON CONFLICT 
 - **Mock n8n'e ağ seviyesinde ulaşabilir** (aynı `saglayici` ağında). n8n'in webhook'ları anahtar ister; gerçek bir sağlayıcı zaten dışarıda olurdu.
 - **Testlerin sınırı:** n8n'in kendisi (eşleştirme, hata çıkışı, dal sırası) otomatik testte değil, elle canlı test edildi. Otomatik testler SQL'i gerçek veritabanında ve akış JSON'unun yapısını kontrol eder.
 
+### Randevu formu (Hafta 2)
+Sunucu: [`web/form_sunucu.py`](web/form_sunucu.py). Sayfa: [`web/statik/`](web/statik/). Adres: http://localhost:8081 (sadece bu bilgisayar).
+
+```
+Tarayıcı ──(aynı köken, anahtarsız)──► form sunucusu :8081 ──(X-Api-Key ekler)──► n8n Akış 1
+```
+
+- **Anahtar tarayıcıya hiç gitmez:** Sayfa kaynağına konan her anahtarı herkes okuyabilir. Form, küçük bir Python sunucusuna gönderir. Bu sunucu webhook anahtarını kendi ortam değişkeninden ekler ve isteği Akış 1'e iletir. Tarayıcının gönderdiği `X-Api-Key` ya da çerez n8n'e iletilmez.
+- **CSRF:** Gönderim sadece formun kendi kaynağından (`Origin: http://localhost:8081`) kabul edilir. Başka bir siteden ya da `Origin` olmadan gelen istek 403 alır. `text/plain` gibi ön kontrolsüz "basit" istekler de 415 alır. Canlı denendi: n8n sekmesinden (başka köken) atılan istek reddedildi, kayıt oluşmadı.
+- **n8n'in iç yanıtları dışarı çıkmaz:** Sadece Akış 1'in kendi JSON yanıtları (201/400/409/500) ve sadece bilinen alanlar geçer. n8n'in kendi hataları (403 anahtar, 422 bozuk JSON, 404 akış kapalı), JSON olmayan, aşırı büyük ya da beklenmeyen yanıtlar sabit bir 502 mesajına dönüşür. n8n'e giden istek yönlendirilirse izlenmez (anahtar başka adrese taşınamaz).
+- **Hız sınırı:** İstemci başına dakikada 10, toplam dakikada 60 gönderim. Reddedilen istekler bellekte kayıt açmaz.
+- **Yavaş istemci (slowloris):** Aynı anda en fazla 16 bağlantı kabul edilir. Her bağlantının toplam 20 saniyesi var, süre dolunca kapatılır. Canlı denendi: saniyede bir bayt gönderen bağlantı 20. saniyede kesildi. Not: Docker Desktop'ta bütün istekler aynı ağ geçidi adresinden geliyor gibi görünebilir; o durumda istemci başına sınır, toplam sınır gibi davranır.
+- **Sıkı güvenlik başlıkları (her yanıtta, kütüphanenin kendi hata sayfaları dahil):** CSP `default-src 'none'; script-src 'self'` (satır içi script yok), çerçeveleme yasak (`frame-ancestors 'none'`, `X-Frame-Options: DENY`), `nosniff`, `Referrer-Policy: no-referrer`. `Server` başlığı Python sürümünü göstermez.
+- **XSS:** Sayfadaki her mesaj `textContent` ile yazılır, HTML olarak değil. Sunucu hata mesajlarında kullanıcının gönderdiği değeri zaten yansıtmaz (Akış 1).
+- **Dosya sunumu:** Sadece üç dosya (`/`, `/form.js`, `/form.css`) başlangıçta belleğe okunur. İstek yolu dosya sistemine hiç dokunmaz (path traversal yok).
+- **Konteyner:** sabit imaj, root değil, salt okunur, Linux yetkileri kapalı, port sadece `127.0.0.1`'de. Kendi ağı (`form_ag`) sadece n8n ile paylaşılıyor: Postgres'e ve sms-mock'a ulaşamıyor (denendi).
+- **Asıl doğrulama yine Akış 1'de:** Form sadece kolaylık sağlar. Telefonu `0532 123 45 67` → `+905321234567` biçimine çevirir. Saat seçeneklerini 30 dakikalık slotlar yapar. Tarih sınırlarını tarayıcının değil İstanbul'un saatine göre hesaplar. Bugünün geçmiş saatlerini kapatır. Son seçilebilir günü sunucunun 60 gün kuralının içinde tutar. Tarayıcıdaki kontroller atlatılabilir; kural sunucudadır.
+
+**Canlı test (2026-12-07, Chrome):** geçerli randevu → 201 ve takip kodu, telefon `+90…` olarak kaydedildi; KVKK kutusu boş → "KVKK onayı verilmeden randevu alınamaz"; aynı saate ikinci randevu → "Bu saatte başka bir randevu var"; başka kökenden gönderim → reddedildi, kayıt yok. Otomatik testler: `tools/tests/test_form_sunucu.py` (sahte bir n8n'e karşı: CSRF, boyut, tür, yanıt süzme, yönlendirme, zaman aşımı, hız sınırı, dosya yolu denemeleri).
+
+**Kalan riskler:**
+- **Bot/spam:** CAPTCHA yok. Hız sınırı ve slot kısıtı (gün başına en fazla 18 slot) etkiyi sınırlar, ama biri bütün slotları sahte randevularla doldurabilir. Gerçek sistemde telefon doğrulaması gerekir.
+- **Form konteynerinin internete çıkışı var:** Docker'da port yayınlanan ağ "internal" olamıyor. Ayrı bir "yayın ağı" eklemek de çıkışı kapatmıyor, bu yüzden eklenmedi.
+- **Form konteyneri n8n'in tamamını görür:** Sadece webhook'u değil, panel ve giriş adresini de görür. Konteyner ele geçirilirse saldırgan n8n giriş ekranına ulaşır (şifre + 2FA gerekir). Tam çözüm, önüne sadece `/webhook/randevu` yolunu geçiren bir ters vekil (reverse proxy) koymak.
+- **Pazar günü formda seçilebiliyor:** Sunucu `MESAI_DISI` ile reddeder ve mesaj gösterilir. Dolu saatler de formda görünmüyor; bu Hafta 3'teki "boş saatleri sorgula" aracıyla gelecek.
+- **HTTP (TLS yok):** Sadece localhost'ta kabul edilebilir.
+
 ### Hesap
 - Tek kullanıcı (owner), güçlü ve benzersiz bir şifreyle.
 - **2FA (TOTP) etkin:** Settings > Personal > Two-factor authentication. Community Edition 3.4.4'te mevcut olduğu doğrulandı (2026-12-06): çıkış yapıp tekrar girişte şifreden sonra doğrulama kodu soruluyor.

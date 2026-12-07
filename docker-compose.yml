@@ -95,7 +95,7 @@ services:
       N8N_VERSION_NOTIFICATIONS_ENABLED: "true"
     volumes:
       - n8n_data:/home/node/.n8n
-    networks: [internal, egress, saglayici]
+    networks: [internal, egress, saglayici, form_ag]
     security_opt:
       - no-new-privileges:true
     depends_on:
@@ -129,6 +129,41 @@ services:
       timeout: 5s
       retries: 3
 
+  # Randevu formu: sayfayı servis eder, gönderimi webhook anahtarını EKLEYEREK Akış 1'e iletir.
+  # Anahtar tarayıcıya hiç gitmez (sayfa kaynağına konan her anahtarı herkes okuyabilir).
+  form:
+    image: python:3.15.2-alpine
+    restart: unless-stopped
+    command: ["python", "-I", "/app/form_sunucu.py"]
+    environment:
+      RANDEVU_WEBHOOK_TOKEN: ${RANDEVU_WEBHOOK_TOKEN:?RANDEVU_WEBHOOK_TOKEN .env içinde tanımlı olmalı}
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/randevu
+      # CSRF: sadece bu adreslerden açılan sayfa gönderim yapabilir.
+      FORM_IZINLI_KOKENLER: http://localhost:8081,http://127.0.0.1:8081
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./web/form_sunucu.py:/app/form_sunucu.py:ro
+      - ./web/statik:/app/statik:ro
+    ports:
+      # Sadece bu bilgisayardan (127.0.0.1).
+      - "127.0.0.1:8081:8080"
+    # Kendi ağı: sadece n8n'i görür; Postgres ve sms-mock'a ulaşamaz.
+    # (Port yayınlamak için ağ "internal" olamıyor; bu yüzden internete çıkışı var.)
+    networks: [form_ag]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/saglik', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    depends_on: [n8n]
+
 networks:
   # internal: dış dünyaya çıkışı olmayan ağ (Postgres burada izole).
   internal:
@@ -138,6 +173,8 @@ networks:
   # saglayici: sadece n8n ve sms-mock. Mock ele geçirilse bile Postgres'e ulaşamaz.
   saglayici:
     internal: true
+  # form_ag: sadece n8n ve form.
+  form_ag:
 
 volumes:
   db_data:

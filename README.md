@@ -11,7 +11,7 @@ otomasyonu ve bir **AI mesaj asistanı** çalışacak. Asistana prompt injection
 | Hafta | Konu | Durum |
 |---|---|---|
 | 1 | Sertleştirilmiş n8n + Postgres kurulumu, SECURITY.md, Gitleaks (yerel + CI) | ✅ Tamamlandı |
-| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | 🔄 Devam ediyor: randevu webhook'u (Akış 1) 93/93 test vakasını geçiyor; her sabah 09:00 hatırlatma akışı (Akış 2) SMS + e-posta yedeğiyle, çift gönderimsiz çalışıyor (sahte sağlayıcı); en az yetkili DB rolü, Python sahte veri üretici + ~530 test hazır. Sırada: HTML form |
+| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | 🔄 Devam ediyor: randevu webhook'u (Akış 1) 93/93 test vakasını geçiyor; her sabah 09:00 hatırlatma akışı (Akış 2) SMS + e-posta yedeğiyle, çift gönderimsiz çalışıyor (sahte sağlayıcı); HTML randevu formu anahtarı tarayıcıya vermeden çalışıyor; en az yetkili DB rolü, Python sahte veri üretici + ~580 test hazır. Sırada: README/SECURITY toparlama |
 | 3 | n8n AI Agent: mesaj asistanı (aciliyet sınıflandırma, en az yetkili araçlar, loglama) | ⏳ |
 | 4 | Saldırı testi: AI agent'a prompt injection, OWASP ZAP, Juice Shop'ta 5 güvenlik aracının karşılaştırması | ⏳ |
 | 5 | Sunum: mimari diyagram, ekran görüntüleri, sonuç tabloları | ⏳ |
@@ -19,6 +19,7 @@ otomasyonu ve bir **AI mesaj asistanı** çalışacak. Asistana prompt injection
 ## Mimari (şimdilik)
 
 ```
+  Müşteri ───► 127.0.0.1:8081 ──► [ form ] ──(form_ag, X-Api-Key ekler)──► n8n webhook (Akış 1)
   Tarayıcı ──► 127.0.0.1:5678 ──► [ n8n 3.4.4 ] ──(internal ağ)───► [ Postgres 18.7 ]
               (sadece bu bilgisayar)   │                        dışa kapalı, port yok
                                        ├──(saglayici ağı)──► [ sms-mock ] sahte SMS/e-posta sağlayıcısı
@@ -51,6 +52,8 @@ Hatırlatma akışı (Akış 2):
 3. **Import from File** → `n8n/akis2_hatirlatma.json`. Postgres ve HTTP Request node'larında credential'ları seç, **Publish**. Her sabah 09:00 (İstanbul) çalışır; denemek için **Execute workflow**.
 4. Kesinti denemesi: telefonu `0000` ile biten ya da e-postası `kesinti@…` olan randevular sahte sağlayıcıda 503 alır.
 
+Randevu formu: `docker compose up -d` ile birlikte açılır → http://localhost:8081. Akış 1 yayında olmalı. Form, webhook anahtarını (`RANDEVU_WEBHOOK_TOKEN`) sunucu tarafında ekler; tarayıcı anahtarı hiç görmez.
+
 > Not: `docker-compose.yml` proje adını sabit tutar (`name: n8n_proje`). Aynı bilgisayarda iki ayrı klonu aynı anda çalıştırmayın: ikisi de aynı veritabanı volume'unu kullanır.
 
 Sır taraması (yerelde, CI ile aynı Gitleaks sürümü):
@@ -75,13 +78,14 @@ Ayrıntılar, CVE → önlem eşleştirmesi ve doğrulama testleri için: **[SEC
 ## Proje yapısı
 
 ```
-docker-compose.yml   n8n + Postgres + sahte SMS sağlayıcısı, sertleştirme ayarları
+docker-compose.yml   n8n + Postgres + sahte SMS sağlayıcısı + form, sertleştirme ayarları
 init-data.sh         Postgres'te yetkisiz uygulama kullanıcısı (n8n'in kendisi için)
 db/                  randevu şeması (SQL); scripts\db-migrate.ps1 ile uygulanır
 scripts/             .env üretici, DB migration + otomatik yetki testleri, yerel Gitleaks taraması
 docs/randevu-api.md  randevu webhook sözleşmesi (alanlar, kurallar, hata kodları)
 n8n/                 Akış 1 ve 2 tanımları (JSON) ve doğrulama kodu; JSON'lar akisN_olustur.py ile üretilir
 mock/                sahte SMS/e-posta sağlayıcısı (Python, sadece standart kütüphane)
+web/                 randevu formu: sayfa (statik/) + anahtarı ekleyip Akış 1'e ileten küçük sunucu
 tools/               Python: sözleşme kuralları, sahte veri üretici, pytest testleri (bkz. tools/README.md)
 SECURITY.md          tehdit modeli, CVE tablosu, doğrulama
 ```
