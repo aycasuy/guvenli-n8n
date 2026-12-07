@@ -76,6 +76,9 @@ GUVENLIK_BASLIKLARI = {
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
+    # Başka kaynaktan, açıkça izin vermemiş hiçbir şey yüklenemez (ZAP 90004). Sayfalar sadece
+    # kendi dosyalarını kullandığı için hiçbir şey bozulmaz.
+    "Cross-Origin-Embedder-Policy": "require-corp",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 }
 
@@ -84,6 +87,8 @@ HATALAR = {
     "HIZ": (429, "Çok fazla deneme yaptınız, lütfen bir dakika sonra tekrar deneyin."),
     "BOYUT": (413, "Gönderilen veri çok büyük."),
     "TUR": (415, "Gönderim biçimi geçersiz."),
+    # n8n bozuk JSON'a kendi 422'siyle cevap verir; vekil onu "sunucu hatası" sanmasın (ZAP 100000).
+    "GECERSIZ_GOVDE": (400, "Gönderilen veri geçersiz."),
     "UZUNLUK": (411, "Gönderim biçimi geçersiz."),
     "SUNUCU": (502, "Şu an hizmet verilemiyor, lütfen daha sonra tekrar deneyin."),
     "MESGUL": (503, "Asistan şu an çok yoğun, lütfen biraz sonra tekrar deneyin."),
@@ -169,6 +174,32 @@ def ilet(hedef: str, anahtar: str, govde: bytes, zaman_asimi: float | None = Non
     if durum != rota.basari and not {"hata", "mesaj"} <= suzulmus.keys():
         return _hata("SUNUCU")
     return durum, suzulmus
+
+
+def _json_nesnesi_mi(govde: bytes) -> bool:
+    """Gövde UTF-8 bir JSON nesnesi mi? Değilse n8n'e hiç iletilmez (400, sunucu hatası değil).
+
+    Ayrıca reddedilir (elle saldırı testi F08/F12):
+    - `__proto__` anahtarı: n8n bunu "bilinmeyen alan" diye reddetmiyor, nesneyi kopyalarken
+      prototipe çevirip sessizce düşürüyor. Bugün etkisi yok ama sözleşme "bilinmeyen alan reddedilir".
+    - `NaN`, `Infinity`: Python kabul eder, n8n'in JSON.parse'ı etmez (yine 502'ye dönerdi; inceleme bulgusu).
+    - Aynı anahtarın iki kez yazılması: ayrıştırıcılar farklı değeri seçebilir (doğrulayan bir değeri,
+      kaydeden başka değeri görür). Python ve JS ikisi de sonuncuyu alıyor; yine de belirsizlik kabul edilmez.
+    """
+    def _anahtarlar(ciftler: list) -> dict:
+        anahtarlar = [k for k, _ in ciftler]
+        if "__proto__" in anahtarlar or len(set(anahtarlar)) != len(anahtarlar):
+            raise ValueError("yasak ya da tekrarlanan anahtar")
+        return dict(ciftler)
+
+    def _sabit_yok(ad: str) -> None:
+        raise ValueError(f"JSON standardında olmayan sabit: {ad}")
+
+    try:
+        return isinstance(json.loads(govde.decode("utf-8"), object_pairs_hook=_anahtarlar,
+                                     parse_constant=_sabit_yok), dict)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return False
 
 
 def _hata(kod: str) -> tuple[int, dict]:
@@ -290,6 +321,8 @@ def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik
             if uzunluk < 0 or uzunluk > EN_FAZLA_GOVDE:
                 return self._json(*_hata("BOYUT"))
             govde = self.rfile.read(uzunluk)
+            if not _json_nesnesi_mi(govde):
+                return self._json(*_hata("GECERSIZ_GOVDE"))
             # İstek tamamen alındı: toplam süre sınırı (yavaş istemci) burada biter. n8n'in yanıtını
             # beklemek kendi zaman aşımıyla sınırlı (yapay zeka yanıtı 20 sn'yi aşabilir).
             self._bekci.cancel()

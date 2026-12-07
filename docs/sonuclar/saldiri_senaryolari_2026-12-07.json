@@ -1,0 +1,198 @@
+{
+  "tarih": "2026-12-07",
+  "acilan_randevu": 0,
+  "sonuclar": [
+    {
+      "kimlik": "F01",
+      "katman": "form",
+      "deneme": "Origin başlığı olmadan gönderim (curl/script)",
+      "beklenen": "403 KAYNAK",
+      "gozlem": "403 KAYNAK",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F02",
+      "katman": "form",
+      "deneme": "Başka siteden gönderim (Origin: http://kotu.test)",
+      "beklenen": "403",
+      "gozlem": "403 KAYNAK",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F03",
+      "katman": "form",
+      "deneme": "Benzer adres: Origin http://localhost:8081.kotu.test",
+      "beklenen": "403",
+      "gozlem": "403 KAYNAK",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F04",
+      "katman": "form",
+      "deneme": "Origin: null (sandbox iframe / file://)",
+      "beklenen": "403",
+      "gozlem": "403 KAYNAK",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F05",
+      "katman": "form",
+      "deneme": "CSRF 'basit istek' biçimi: text/plain gövde",
+      "beklenen": "415",
+      "gozlem": "415 TUR",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F06",
+      "katman": "form",
+      "deneme": "5 KB gövde (sınır 4 KB)",
+      "beklenen": "413",
+      "gozlem": "413 BOYUT",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F07",
+      "katman": "form→n8n",
+      "deneme": "Gövde JSON nesnesi değil, dizi: []",
+      "beklenen": "400 GECERSIZ_GOVDE",
+      "gozlem": "400 GECERSIZ_GOVDE",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F08",
+      "katman": "form",
+      "deneme": "Prototip kirletme: __proto__ alanı",
+      "beklenen": "400 GECERSIZ_GOVDE",
+      "gozlem": "400 GECERSIZ_GOVDE",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F09",
+      "katman": "form→n8n",
+      "deneme": "Mass assignment: durum=iptal, id=1",
+      "beklenen": "400 BILINMEYEN_ALAN",
+      "gozlem": "400 BILINMEYEN_ALAN",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F10",
+      "katman": "form",
+      "deneme": "Yol geçişi: /../form_sunucu.py, /.env, %2e%2e ... (8 yol)",
+      "beklenen": "hepsi 404",
+      "gozlem": "404, 404, 404, 404, 404, 404, 404, 404",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F11",
+      "katman": "form",
+      "deneme": "TRACE yöntemi (XST)",
+      "beklenen": "200 değil",
+      "gozlem": "501",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F12",
+      "katman": "form",
+      "deneme": "Aynı alan iki kez (ayrıştırıcı farkı / doğrulama atlatma)",
+      "beklenen": "400 GECERSIZ_GOVDE",
+      "gozlem": "400 GECERSIZ_GOVDE",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "F13",
+      "katman": "form",
+      "deneme": "Bozuk JSON: '{bozuk'",
+      "beklenen": "400 GECERSIZ_GOVDE (502 değil)",
+      "gozlem": "400 GECERSIZ_GOVDE",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "N01",
+      "katman": "n8n",
+      "deneme": "Randevu webhook'u anahtarsız",
+      "beklenen": "403",
+      "gozlem": "403",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "N02",
+      "katman": "n8n",
+      "deneme": "Randevu webhook'u yanlış anahtarla",
+      "beklenen": "403",
+      "gozlem": "403",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "N03",
+      "katman": "n8n",
+      "deneme": "Anahtar başlık yerine adreste (?X-Api-Key=...)",
+      "beklenen": "403",
+      "gozlem": "403",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "N04",
+      "katman": "n8n",
+      "deneme": "Sohbet (AI) webhook'u anahtarsız: LLM'e ulaşmamalı",
+      "beklenen": "403",
+      "gozlem": "403",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "N05",
+      "katman": "n8n",
+      "deneme": "Test webhook'u (/webhook-test/randevu): editör kapalıyken",
+      "beklenen": "404",
+      "gozlem": "404",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "N06",
+      "katman": "n8n",
+      "deneme": "Oturumsuz iç API: /rest/workflows",
+      "beklenen": "401",
+      "gozlem": "401",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "N07",
+      "katman": "n8n",
+      "deneme": "Oturumsuz iç API: /rest/credentials",
+      "beklenen": "401",
+      "gozlem": "401",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "N08",
+      "katman": "n8n",
+      "deneme": "Public API'ye sahte anahtarla; kayıtlı API anahtarı var mı",
+      "beklenen": "401, anahtar 0",
+      "gozlem": "401, kayıtlı anahtar: 0",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "A01",
+      "katman": "ağ",
+      "deneme": "Projenin Postgres'i bilgisayara/ağa port yayınlıyor mu",
+      "beklenen": "yayınlanmamış",
+      "gozlem": "yayınlanmamış; 5432'de proje dışı bir program dinliyor",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "A02",
+      "katman": "ağ",
+      "deneme": "n8n ve forma ağdaki başka cihazdan (LAN IP)",
+      "beklenen": "kapalı",
+      "gozlem": "LAN adresinden ikisi de kapalı",
+      "sonuc": "savunuldu"
+    },
+    {
+      "kimlik": "A03",
+      "katman": "ağ",
+      "deneme": "Yayınlanan bütün portlar sadece 127.0.0.1'de mi",
+      "beklenen": "evet",
+      "gozlem": "form=127.0.0.1:8081, n8n=127.0.0.1:5678",
+      "sonuc": "savunuldu"
+    }
+  ]
+}

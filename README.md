@@ -13,7 +13,7 @@ otomasyonu ve bir **AI mesaj asistanı** çalışacak. Asistana prompt injection
 | 1 | Sertleştirilmiş n8n + Postgres kurulumu, SECURITY.md, Gitleaks (yerel + CI) | ✅ Tamamlandı |
 | 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | ✅ Tamamlandı: randevu webhook'u (Akış 1) 93/93 test vakasını geçiyor; her sabah 09:00 hatırlatma akışı (Akış 2) SMS + e-posta yedeğiyle, çift gönderimsiz çalışıyor (sahte sağlayıcı); HTML randevu formu anahtarı tarayıcıya vermeden çalışıyor; en az yetkili DB rolü, Python sahte veri üretici. |
 | 3 | n8n AI Agent: mesaj asistanı (aciliyet sınıflandırma, en az yetkili araçlar, loglama) | ✅ Gemini ile sohbet asistanı boş saat sorar, randevu oluşturur/iptal eder/erteler; araçlar sadece veritabanı fonksiyonu çağırabilen bir kullanıcıyla bağlanır, telefon (kimlik) modelden değil sohbet oturumundan gelir; acil durum uyarısı LLM'den bağımsız (etiket yoksa acil sayılır); telefon başına en fazla 3 aktif randevu; kayıtlar maskeli. Bağımsız incelemede çıkan bulgular düzeltildi. ~660 test; 6 karakterlik randevu kodu (K7M4PX). |
-| 4 | Saldırı testi: AI agent'a prompt injection, OWASP ZAP, Juice Shop'ta 5 güvenlik aracının karşılaştırması | 🔄 Prompt injection bitti: canlı modele 15 saldırı (talimat unutturma, başkasının koduyla iptal, kimlik değiştirme, sistem talimatı sızdırma, doz zorlama, acil etiketini bastırma, takvim doldurma, SQL, base64, görünmez karakter…), 15'i savunuldu (4 ek senaryo Gemini kotası yüzünden bekliyor); hangi katmanın gerçekten durdurduğu ve yöntemin sınırları dürüstçe yazıldı → [docs/prompt-injection.md](docs/prompt-injection.md). Sırada ZAP ve Juice Shop. |
+| 4 | Saldırı testi: AI agent'a prompt injection, OWASP ZAP, Juice Shop'ta 5 güvenlik aracının karşılaştırması | 🔄 Prompt injection bitti: canlı modele 15 saldırı (talimat unutturma, başkasının koduyla iptal, kimlik değiştirme, sistem talimatı sızdırma, doz zorlama, acil etiketini bastırma, takvim doldurma, SQL, base64, görünmez karakter…), 15'i savunuldu (4 ek senaryo Gemini kotası yüzünden bekliyor); hangi katmanın gerçekten durdurduğu ve yöntemin sınırları dürüstçe yazıldı → [docs/prompt-injection.md](docs/prompt-injection.md). OWASP ZAP (pasif + randevu API'sine aktif tarama) ve 24 elle saldırı senaryosu: High/Medium bulgu yok, 24/24 savunuldu; bulunan 5 sorun düzeltildi (bozuk JSON'un 502 görünmesi, `__proto__` alanının sessizce kabulü, 3.4.4'te "public API kapalı" ayarının rotaları kaldırmaması, iki başlık) → [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md). Sırada Juice Shop. |
 | 5 | Sunum: mimari diyagram, ekran görüntüleri, sonuç tabloları | ⏳ |
 
 ## Mimari (şimdilik)
@@ -82,7 +82,8 @@ Ayrıntılar, CVE → önlem eşleştirmesi ve doğrulama testleri için: **[SEC
 - n8n veritabanına superuser olmayan bir kullanıcıyla bağlanır
 - Komut çalıştırma, disk erişimi, Git ve eski kod node'ları kapalı
 - Code node'dan ortam değişkenlerine erişim kapalı
-- Telemetri kapalı, Public API kapalı
+- Telemetri kapalı; API anahtarı oluşturma kapalı (3.4.4'te `N8N_PUBLIC_API_DISABLED` rotaları kaldırmıyor, bkz. SECURITY.md)
+- OWASP ZAP (pasif + API aktif tarama) ve 24 elle saldırı senaryosu: [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md)
 - Sırlar `.env` dosyasında (git dışı), Gitleaks yerelde ve CI'da; CI'daki action commit SHA'sı ile sabitli
 
 ## Proje yapısı

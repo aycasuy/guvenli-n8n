@@ -107,6 +107,17 @@ def test_statik_dosyalar_ve_guvenlik_basliklari(ortam, yol, tur):
     assert b["X-Content-Type-Options"] == "nosniff" and b["X-Frame-Options"] == "DENY"
     assert b["Referrer-Policy"] == "no-referrer"
     assert b["Server"] == "randevu-form"  # Python sürümü sızmaz
+    assert b["Cross-Origin-Embedder-Policy"] == "require-corp"            # ZAP 90004
+    assert b["Cross-Origin-Opener-Policy"] == "same-origin"
+
+
+@pytest.mark.parametrize("dosya", ["index.html", "sohbet.html"])
+def test_formlar_get_ile_gonderilemez(dosya):
+    # ZAP 10024: method yazılmayan form, JavaScript yüklenmezse GET ile gönderilir; telefon ve
+    # e-posta adres çubuğuna, tarayıcı geçmişine düşer. Her form açıkça POST olmalı.
+    html = (KOK / "web" / "statik" / dosya).read_text(encoding="utf-8")
+    formlar = re.findall(r"<form\b[^>]*>", html)
+    assert formlar and all(re.search(r'\bmethod="post"', f) for f in formlar), formlar
 
 
 @pytest.mark.parametrize("yol", ["/../form_sunucu.py", "/form_sunucu.py", "/statik/form.js", "/%2e%2e/form_sunucu.py",
@@ -226,6 +237,22 @@ def test_tur_ve_boyut(ortam, basliklar, govde, kod):
     port, n8n, _ = ortam
     assert istek(port, "POST", "/api/randevu", govde, basliklar)[0] == kod
     assert n8n.istekler == []
+
+
+@pytest.mark.parametrize("govde", [b"{bozuk", b"[]", b"\"metin\"", b"null", bytes([0xFF, 0xFE]) + b"{}",
+                                   b"[" * 2000 + b"]" * 2000, b"",
+                                   # Elle saldırı testi F08/F12: __proto__ (iç içe de) ve tekrarlanan anahtar.
+                                   b'{"sahip_adi": "A", "__proto__": {"durum": "iptal"}}',
+                                   b'{"a": {"b": [{"__proto__": 1}]}}',
+                                   b'{"telefon": "+905321234567", "telefon": "+905329999999"}',
+                                   b'{"\\u005f_proto__": 1}',  # kaçışlı yazım
+                                   # İnceleme bulgusu: Python NaN/Infinity kabul eder, n8n etmez.
+                                   b'{"kvkk_onay": NaN}', b'{"a": Infinity}', b'{"a": [-Infinity]}'])
+def test_json_nesnesi_olmayan_govde_400_ve_iletilmez(ortam, govde):
+    # ZAP bulgusu: bozuk JSON n8n'de 422 alıyor, vekil bunu 502 "hizmet verilemiyor" yapıyordu.
+    port, n8n, _ = ortam
+    d, _, icerik = istek(port, "POST", "/api/randevu", govde)
+    assert d == 400 and _json(icerik)["hata"] == "GECERSIZ_GOVDE" and n8n.istekler == []
 
 
 def test_content_length_yok_411(ortam):

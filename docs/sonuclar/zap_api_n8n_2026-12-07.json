@@ -1,0 +1,76 @@
+{
+  "hedef": "n8n",
+  "tarih": "2026-12-07",
+  "zap": "2.17.1",
+  "sure_sn": 329,
+  "url_sayisi": 30,
+  "taramada_olusan_randevu": 1,
+  "iptal_edilen": 1,
+  "uyarilar": [
+    {
+      "kural": "100001",
+      "ad": "Unexpected Content-Type was returned",
+      "risk": "Low",
+      "guven": "High",
+      "sayi": 13,
+      "ornek": [
+        "GET http://n8n:5678",
+        "GET http://n8n:5678/",
+        "GET http://n8n:5678/2136422856131080112"
+      ],
+      "durumlar": []
+    },
+    {
+      "kural": "10021",
+      "ad": "X-Content-Type-Options Header Missing",
+      "risk": "Low",
+      "guven": "Medium",
+      "sayi": 1,
+      "ornek": [
+        "POST http://n8n:5678/webhook/randevu x-content-type-options"
+      ],
+      "durumlar": []
+    },
+    {
+      "kural": "90004",
+      "ad": "Cross-Origin-Resource-Policy Header Missing or Invalid",
+      "risk": "Low",
+      "guven": "Medium",
+      "sayi": 1,
+      "ornek": [
+        "POST http://n8n:5678/webhook/randevu Cross-Origin-Resource-Policy"
+      ],
+      "durumlar": []
+    },
+    {
+      "kural": "100000",
+      "ad": "A Client Error response code was returned by the server",
+      "risk": "Informational",
+      "guven": "High",
+      "sayi": 12,
+      "ornek": [
+        "GET http://n8n:5678/webhook/6128628518041942691",
+        "GET http://n8n:5678/webhook/actuator/health",
+        "POST http://n8n:5678/computeMetadata/v1/"
+      ],
+      "durumlar": [
+        "400",
+        "404",
+        "409"
+      ]
+    },
+    {
+      "kural": "10049",
+      "ad": "Non-Storable Content",
+      "risk": "Informational",
+      "guven": "Medium",
+      "sayi": 1,
+      "ornek": [
+        "POST http://n8n:5678/webhook/randevu"
+      ],
+      "durumlar": [
+        "201"
+      ]
+    }
+  ]
+}
