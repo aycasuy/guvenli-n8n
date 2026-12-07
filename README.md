@@ -82,6 +82,7 @@ Ayrıntılar, CVE → önlem eşleştirmesi ve doğrulama testleri için: **[SEC
 - n8n veritabanına superuser olmayan bir kullanıcıyla bağlanır
 - Komut çalıştırma, disk erişimi, Git ve eski kod node'ları kapalı
 - Code node'dan ortam değişkenlerine erişim kapalı
+- Panel için sıkı içerik güvenlik politikası (CSP): önce sadece rapor modunda denendi, sonra zorunlu; panel sadece kendi adresine ve sürüm bildirimine bağlanabilir
 - Telemetri kapalı; API anahtarı oluşturma kapalı (3.4.4'te `N8N_PUBLIC_API_DISABLED` rotaları kaldırmıyor, bkz. SECURITY.md)
 - OWASP ZAP (pasif + API aktif tarama) ve 24 elle saldırı senaryosu: [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md)
 - Sırlar `.env` dosyasında (git dışı), Gitleaks yerelde ve CI'da

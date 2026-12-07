@@ -63,9 +63,35 @@ Advisory'lerin kendisi de geçici önlemlerin riski "tamamen ortadan kaldırmad�
 | `N8N_DIAGNOSTICS_ENABLED` | `false` | Telemetri kapalı. Ayrıca Code node'daki "Ask AI" da kapanır. |
 | `N8N_TEMPLATES_ENABLED`, `N8N_PERSONALIZATION_ENABLED`, `N8N_HIRING_BANNER_ENABLED` | `false` | Dışarıya giden gereksiz bağlantıları ve yüzeyi azaltır. |
 | `N8N_VERSION_NOTIFICATIONS_ENABLED` | `true` (**bilerek**) | Yeni güvenlik sürümlerinden haberdar olmak, sürüm bilgisini api.n8n.io ile paylaşmanın küçük gizlilik maliyetinden daha önemli. |
+| `N8N_CONTENT_SECURITY_POLICY` | aşağıda | Panelin tarayıcıda neyi yükleyip nereye bağlanabileceğini sınırlar. Ayrıntı: bir sonraki bölüm. |
 
 > Not: `function` ve `functionItem` node dosyaları 3.4.4 imajında bulunamadı (büyük olasılıkla kaldırılmışlar).
 > Eski bir imaja dönülürse diye listede bırakıldılar.
+
+### Panel için içerik güvenlik politikası (CSP, Hafta 5)
+
+n8n 3.4.4'ün varsayılan politikası sadece script'leri sınırlıyor: `script-src 'nonce-…' 'strict-dynamic' 'unsafe-eval'; object-src 'none'; base-uri 'none'`. Stil, resim, bağlantı (`fetch`/WebSocket), çerçeve ve form hedefi için kural yoktu (OWASP ZAP 10055 bulgusu, [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md)). Kullanılan politika:
+
+```
+default-src 'self'; script-src <nonce> 'strict-dynamic' 'unsafe-eval'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws://localhost:5678 https://api.n8n.io;
+worker-src 'self' blob:; frame-src 'self'; frame-ancestors 'self'; form-action 'self'; object-src 'none'; base-uri 'none'
+```
+
+**Nasıl seçildi:**
+1. Ayar adları ve biçimi n8n'in kaynak kodundan (konteynerdeki `@n8n/config` ve `security/content-security-policy.js`) doğrulandı: `<nonce>` yer tutucusunu n8n her istekte rastgele değerle değiştiriyor; `N8N_CONTENT_SECURITY_POLICY_REPORT_ONLY` ayrı bir "sadece rapor" başlığı gönderiyor.
+2. Politika önce **sadece rapor** modunda açıldı. Panelde gezilirken (editör, Code node, çalıştırmalar, değerlendirmeler, ayarlar, credential'lar) tarayıcının `securitypolicyviolation` olayları ve yüklenen kaynak listesi toplandı. Dinleyicinin çalıştığı, bilerek engellenecek bir resim isteğiyle sınandı.
+3. Çıkan iki dış adres: `api.n8n.io` (sürüm bildirimi, bilerek açık, izin verildi) ve **Evaluations** sayfasındaki YouTube tanıtım videosu (`frame-src`, **izin verilmedi**: klinik panelinde üçüncü taraf çerçeveye gerek yok; video görünmez, başka işlev etkilenmez).
+4. Zorunlu moda geçildi ve yeniden denendi: panel, kod editörü ve canlı bağlantı (WebSocket) çalışıyor, ihlal yok. Panel sayfasından `https://example.com`'a istek atma denemesi tarayıcı tarafından engellendi (`connect-src` ihlali).
+
+**Ne kazandırır:** Panele bir şekilde script ya da HTML enjekte edilirse (ör. bir node'un gösterdiği güvenilmeyen içerik), tarayıcı `fetch`/WebSocket/resim/form yoluyla başka bir sunucuya veri gönderemez, dışarıdan script/stil/font çekemez; panel başka bir sitenin çerçevesine konamaz. CSP her sızıntı yolunu kapatmaz: örneğin sayfanın kendisini başka adrese yönlendirmek (`location`) CSP'nin kapsamında değildir.
+
+**Sınırlar (dürüstçe):**
+- `'unsafe-eval'` duruyor: n8n'in kendi varsayılanında da var, editör buna dayanıyor. Bu yüzden ZAP'ın bu uyarısı kapanmaz.
+- `style-src 'unsafe-inline'` duruyor: editör satır içi stil kullanıyor. Stil enjeksiyonu riski kalır (script'e göre çok daha düşük).
+- Gezinme elle yapıldı; her ekran ve her node türü denenmedi. Bir özellik bozulursa önce tarayıcı konsolundaki CSP hatasına bakılmalı.
+- CSP tarayıcıdaki ikinci savunma hattıdır; sunucu tarafı açıkları (ör. CVE'lerdeki ifade enjeksiyonu) kapatmaz.
+- `tools/tests/test_compose_csp.py` politikanın metninin gevşetilmesini (joker, eksik yönerge, satır içi script, açık kalan rapor modu) yakalar; tarayıcı davranışını test etmez.
 
 ## Doğrulama (2026-12-06, çalışan kurulumda)
 
