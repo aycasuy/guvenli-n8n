@@ -103,7 +103,7 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 - **Kendi şifresini değiştirme:** `klinik_app` kendi şifresini değiştirebilir (Postgres'te her rol yapabilir). SQL injection ile n8n'in bağlantısı kilitlenebilir; bu bir hizmet kesintisi riskidir. Asıl savunma, akışlarda SQL injection olmamasıdır (parametreli sorgular, Hafta 2 akışları).
 - **Saat dilimi farkı:** Python sabit UTC+3 kullanıyor, veritabanı `Europe/Istanbul`. Türkiye yaz saatine dönerse ikisi ayrışır.
 
-**Doğrulama:** `scripts\db-migrate.ps1` her çalıştığında 17 testi **otomatik** çalıştırır ve beklenmeyen bir sonuçta hata koduyla çıkar. Testlerin tamamı `BEGIN … ROLLBACK` içinde çalışır; yetki yanlışlıkla açılmış olsa bile kalıcı değişiklik olmaz.
+**Doğrulama:** `scripts\db-migrate.ps1` her çalıştığında 27 testi **otomatik** çalıştırır ve beklenmeyen bir sonuçta hata koduyla çıkar. Testlerin tamamı `BEGIN … ROLLBACK` içinde çalışır; yetki yanlışlıkla açılmış olsa bile kalıcı değişiklik olmaz.
 - Testin gerçekten hata yakaladığı da doğrulandı: `GRANT DELETE` elle verildiğinde test "beklenen=RED gelen=IZIN" deyip başarısız oldu. (Migration'a "önce sıfırla" adımı bu deneme sonucunda eklendi.)
 
 | Test (`klinik_app` olarak) | Beklenen | Sonuç (2026-12-07) |
@@ -113,6 +113,9 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 | `klinik` şemasında tablo oluşturma, geçici tablo oluşturma | red | ✅ |
 | INSERT ile `durum` ya da `takip_kodu` belirleme | red | ✅ |
 | Randevu okuma, sözleşme alanlarıyla ekleme, iptal etme | izin | ✅ |
+| Bildirim silme, metnini değiştirme ya da INSERT'te metin yazma, durumunu/gönderim zamanını elle belirleme, gönderilmişi geri alma | red | ✅ |
+| "Yeni randevu" bildirimini SMS kanalına yazma | kısıt ihlali | ✅ |
+| Bildirim okuma, gönderildi işaretleme, randevu + bildirimi tek komutta yazma | izin | ✅ |
 | Yanlış şifreyle bağlantı, `postgres` veritabanına bağlantı | red | ✅ |
 | `klinik_app` ve `n8n_app` kendi veritabanına bağlantı | izin | ✅ |
 
@@ -123,12 +126,14 @@ Akış: [`n8n/akis1_randevu.json`](n8n/akis1_randevu.json) (`n8n/akis1_olustur.p
 
 ```
 Webhook (X-Api-Key) → Dogrula (Code) → Gecerli mi? ─hayır→ 400 {hata, mesaj}
-                                            └─evet→ Randevu Kaydet (Postgres, klinik_app)
+                                            └─evet→ Randevu Kaydet (Postgres, klinik_app; randevu + bildirim tek komutta)
                                                       ├─ satır döndü → 201 {takip_kodu}
                                                       ├─ 0 satır (ON CONFLICT) → 409 SLOT_DOLU
                                                       └─ DB hatası ya da başka her durum → 500 SUNUCU_HATASI (ayrıntısız)
 ```
 
+- **Kliniğe bildirim (transactional outbox):** Randevu ve `klinik.bildirimler` tablosuna "yeni randevu" kaydı **tek SQL komutunda** yazılır ([`db/002`](db/002_klinik_bildirimler.sql)). Bildirim yazılamazsa randevu da yazılmaz (500), böylece "randevu var ama klinik habersiz" durumu oluşmaz. Mesajı asıl gönderecek adım (SMS/WhatsApp mock) Akış 2'de bu tablodan okuyacak.
+- **Bildirim metnini uygulama yazamaz:** `klinik_app` sadece randevu, tür ve kanalı seçebilir; metni veritabanı (trigger) şablondan üretir. Aksi halde bu rolle SQL çalıştırabilen biri (ör. kandırılmış bir AI agent aracı) müşterilere "ödeme için şu linke tıklayın" SMS'i attırabilirdi (ikinci bağımsız gözden geçirmede bulundu). Mesajda sahibin adı, telefonu ve e-postası **yok**. Tür–kanal eşleşmesi kısıtlı (yeni randevu sadece kliniğe, hatırlatma sadece SMS/e-postayla). Bildirim silinemez, metni değiştirilemez, gönderilmiş bildirim "bekliyor"a geri alınamaz (toplu tekrar gönderim engeli); gönderim zamanını veritabanı yazar.
 - **Kimlik doğrulama:** Header Auth (`X-Api-Key`). Credential'ın "Allowed HTTP Request Domains" ayarı **None**: anahtar bir HTTP Request node'uyla dışarı gönderilemez.
 - **SQL injection yok:** Sorgu metni sabit. Değerler `$1..$8` yer tutucularına Postgres node'u tarafından (pg-promise kütüphanesi) kaçışlanarak yerleştirilir; gerçek "bind parameter" değil, ama kullanıcı verisi komut olarak çalışamaz. Node v2.9'da her ifade tek değerdir, metindeki virgüller değerleri bölmez.
 - **DB hata metni sızmaz:** Çift randevu `ON CONFLICT DO NOTHING` ile hata değil 0 satır olur. Diğer DB hataları node'un hata çıkışından sabit bir 500 mesajına gider.
@@ -146,10 +151,13 @@ Webhook (X-Api-Key) → Dogrula (Code) → Gecerli mi? ─hayır→ 400 {hata, m
 | 459 baytlık gzip → 300 KB gövde | 400 `GECERSIZ_GOVDE`, < 0,1 sn | ✅ |
 | Adda `x'); DROP TABLE klinik.randevular;--`, sebepte virgüller | düz metin olarak kaydedilir | ✅ |
 | DB hatası (`klinik_app`'in INSERT yetkisi geçici olarak alındı) | 500 `SUNUCU_HATASI`; telefon ve Postgres metni yanıtta yok | ✅ |
+| 50 geçerli randevu → bildirim sayısı; mesajlarda `+90` ya da `@` | 50 bildirim, bildirimsiz randevu yok, kişisel veri yok | ✅ |
+| Bildirim yazma yetkisi geçici olarak alındı | 500 ve randevu da kaydedilmez (atomik) | ✅ |
 | JS doğrulaması = Python kuralları (`test_n8n_dogrulama.py`, ~8.000 girdi) | aynı sonuç | ✅ (koda bilerek konan 19 hatanın 19'u yakalandı) |
 
 **Kalan riskler:**
 - **Kaydedilmeyen çalıştırmalar kısa süre durur:** n8n başarılı çalıştırmayı "silindi" diye işaretler, veriyi (telefon, e-posta ve `x-api-key` başlığı dahil) silme turunda siler. Tur varsayılan 15 dakikada birdi; `EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL=1` ile 1 dakikaya indirildi. Ölçüldü (2026-12-07): istekten sonra 59 saniyede veritabanında veri kalmadı. Hatalı çalıştırmalar hata ayıklama için tutulur (`EXECUTIONS_DATA_MAX_AGE=168`, 14 gün yerine 7 gün); veritabanına erişen biri bunları görebilir.
+- **Hatırlatma kaydı erkenden eklenebilir:** `klinik_app` herhangi bir randevu için (sabit metinli) hatırlatma kaydı ekleyebilir; UNIQUE kısıtı yüzünden gerçek hatırlatma sonra eklenemez. Akış 2'de yazıcı (Akış 1) ve gönderici için ayrı roller düşünülecek.
 - **İki kopya kural:** Kurallar hem JS'de hem Python'da var. Farklılaşmayı differential test yakalar, ama ikisi aynı hatayı yaparsa yakalamaz (bu yüzden sözleşme seviyesinde ayrıca testler var).
 
 ### Hesap

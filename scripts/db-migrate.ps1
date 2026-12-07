@@ -70,6 +70,8 @@ try {
     Write-Host "== En az yetki testi (klinik_app olarak, hepsi geri alinir) =="
     # Her deneme kendi savepoint'inde; sonucu psql'in :ERROR değişkeninden okunur.
     # Tamamı BEGIN ... ROLLBACK içinde: yetki yanlışlıkla açılmışsa bile kalıcı değişiklik olmaz.
+    # Ekleme denemeleri ~1 yıl sonrasındaki slotları kullanır: gerçek/sahte randevularla çakışıp
+    # yetki yokmuş gibi görünmesin (çift randevu kısıtı da hata verir).
     $denemeler = [ordered]@{
         'n8n kullanici tablosunu okuma'        = @('RED',  'SELECT count(*) FROM public."user";')
         'n8n credentials tablosunu okuma'      = @('RED',  'SELECT count(*) FROM public.credentials_entity;')
@@ -79,11 +81,21 @@ try {
         'tabloya sutun ekleme'                 = @('RED',  'ALTER TABLE klinik.randevular ADD COLUMN x int;')
         'klinik semasinda tablo olusturma'     = @('RED',  'CREATE TABLE klinik.x (a int);')
         'gecici tablo olusturma'               = @('RED',  'CREATE TEMP TABLE x (a int);')
-        'INSERT ile durum belirleme'           = @('RED',  "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay, durum) VALUES ('Test Kisi', '+905321234567', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '7 days 10 hours') AT TIME ZONE 'Europe/Istanbul', true, 'iptal');")
-        'INSERT ile takip_kodu belirleme'      = @('RED',  "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay, takip_kodu) VALUES ('Test Kisi', '+905321234567', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '7 days 10 hours') AT TIME ZONE 'Europe/Istanbul', true, gen_random_uuid());")
+        'INSERT ile durum belirleme'           = @('RED',  "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay, durum) VALUES ('Test Kisi', '+905321234567', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 10 hours') AT TIME ZONE 'Europe/Istanbul', true, 'iptal');")
+        'INSERT ile takip_kodu belirleme'      = @('RED',  "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay, takip_kodu) VALUES ('Test Kisi', '+905321234567', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 10 hours') AT TIME ZONE 'Europe/Istanbul', true, gen_random_uuid());")
         'randevu okuma'                        = @('IZIN', 'SELECT count(*) FROM klinik.randevular;')
-        'sozlesme alanlariyla randevu ekleme'  = @('IZIN', "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay) VALUES ('Test Kisi', '+905321234567', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '7 days 10 hours 30 minutes') AT TIME ZONE 'Europe/Istanbul', true);")
+        'sozlesme alanlariyla randevu ekleme'  = @('IZIN', "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay) VALUES ('Test Kisi', '+905321234567', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 10 hours 30 minutes') AT TIME ZONE 'Europe/Istanbul', true);")
         'randevu iptal etme (durum)'           = @('IZIN', "UPDATE klinik.randevular SET durum = 'iptal' WHERE false;")
+        'bildirim silme'                       = @('RED',  'DELETE FROM klinik.bildirimler;')
+        'bildirim mesajini degistirme'         = @('RED',  "UPDATE klinik.bildirimler SET mesaj = 'x';")
+        'INSERT ile bildirim mesaji yazma'     = @('RED',  "INSERT INTO klinik.bildirimler (randevu_id, tur, kanal, mesaj) SELECT id, 'hatirlatma', 'sms', 'Sahte: odeme icin http://x.y' FROM klinik.randevular LIMIT 1;")
+        'INSERT ile bildirim durumu belirleme' = @('RED',  "INSERT INTO klinik.bildirimler (randevu_id, tur, kanal, durum) SELECT id, 'yeni_randevu', 'klinik', 'gonderildi' FROM klinik.randevular LIMIT 1;")
+        'gonderim zamanini elle yazma'         = @('RED',  "UPDATE klinik.bildirimler SET gonderildi = now() WHERE false;")
+        'gonderilmis bildirimi geri alma'      = @('RED',  "WITH y AS (INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay) VALUES ('Test Kisi', '+905321234567', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 12 hours') AT TIME ZONE 'Europe/Istanbul', true) RETURNING id) INSERT INTO klinik.bildirimler (randevu_id, tur, kanal) SELECT id, 'yeni_randevu', 'klinik' FROM y; UPDATE klinik.bildirimler SET durum = 'gonderildi' WHERE durum = 'bekliyor'; UPDATE klinik.bildirimler SET durum = 'bekliyor' WHERE durum = 'gonderildi';")
+        'yeni randevu bildirimini SMS ile'     = @('KISIT', "INSERT INTO klinik.bildirimler (randevu_id, tur, kanal) SELECT id, 'yeni_randevu', 'sms' FROM klinik.randevular LIMIT 1;")
+        'bildirim okuma'                       = @('IZIN', 'SELECT count(*) FROM klinik.bildirimler;')
+        'bildirimi gonderildi isaretleme'      = @('IZIN', "UPDATE klinik.bildirimler SET durum = 'gonderildi' WHERE false;")
+        'randevu + bildirim tek komutta'       = @('IZIN', "WITH y AS (INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay) VALUES ('Test Kisi', '+905321234567', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 11 hours') AT TIME ZONE 'Europe/Istanbul', true) RETURNING id) INSERT INTO klinik.bildirimler (randevu_id, tur, kanal) SELECT id, 'yeni_randevu', 'klinik' FROM y;")
     }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine('BEGIN;')
@@ -93,7 +105,9 @@ try {
         [void]$sb.AppendLine("SAVEPOINT p;")
         [void]$sb.AppendLine($denemeler[$ad][1])
         [void]$sb.AppendLine("\if :ERROR")
-        [void]$sb.AppendLine("\echo DENEME|$i|RED")
+        # Hata kodu da yazılır: RED = yetki reddi (42501), KISIT = CHECK ihlali (23514).
+        # Başka bir hata (ör. slot çakışması) "RED" sayılıp testi yanlışlıkla geçirmesin.
+        [void]$sb.AppendLine("\echo DENEME|$i|HATA|:SQLSTATE")
         [void]$sb.AppendLine("ROLLBACK TO SAVEPOINT p;")
         [void]$sb.AppendLine("\else")
         [void]$sb.AppendLine("\echo DENEME|$i|IZIN")
@@ -105,7 +119,10 @@ try {
     $r = Invoke-Psql $sb.ToString() $cfg['KLINIK_DB_USER'] $pass $db
     $sonuc = @{}
     foreach ($satir in $r.Cikti) {
-        if ("$satir" -cmatch '^DENEME\|(\d+)\|(RED|IZIN)$') { $sonuc[[int]$Matches[1]] = $Matches[2] }
+        if ("$satir" -cmatch '^DENEME\|(\d+)\|IZIN$') { $sonuc[[int]$Matches[1]] = 'IZIN' }
+        elseif ("$satir" -cmatch '^DENEME\|(\d+)\|HATA\|(\w+)$') {
+            $sonuc[[int]$Matches[1]] = switch -CaseSensitive ($Matches[2]) { '42501' { 'RED' } '23514' { 'KISIT' } default { "HATA-$($Matches[2])" } }
+        }
     }
     $hata = 0
     $i = 0
