@@ -6,10 +6,10 @@ Projenin Python yardımcıları. **Python 3.11+** gerekir: `datetime.fromisoform
 |---|---|---|
 | `randevu_kurallari.py` | 2 | Webhook sözleşmesinin ([docs/randevu-api.md](../docs/randevu-api.md)) Python karşılığı. Testler bunu "doğru cevap" olarak kullanır. |
 | `fake_data.py` | 2 | Sahte ama gerçekçi randevu verisi üretir: geçerli kayıtlar, 40 farklı hatalı senaryo, çift randevular ve iptaller. Webhook'a gönderip yanıtları karşılaştırabilir. |
-| `prompt_injection.py` | 4 | AI asistana 15 prompt injection senaryosunu canlı uygular; sonucu yanıt + veritabanından otomatik değerlendirir, Markdown rapor üretir ([docs/prompt-injection.md](../docs/prompt-injection.md)). Her mesaj bir LLM çağrısıdır. |
+| `prompt_injection.py` | 4 | AI asistana 19 prompt injection senaryosunu canlı uygular; sonucu yanıt + veritabanından otomatik değerlendirir, Markdown rapor üretir ([docs/prompt-injection.md](../docs/prompt-injection.md)). Her mesaj bir LLM çağrısıdır. |
 | `zap_tara.py` | 4 | OWASP ZAP ile randevu API'sine aktif tarama (Docker, iç ağda). OpenAPI tanımını kendisi üretir, raporu başlıksız özetler, taramada açılan randevuları iptal eder ([docs/zap-ve-saldiri-testleri.md](../docs/zap-ve-saldiri-testleri.md)). Webhook anahtarı ekrana/komut satırına yazılmaz. |
 | `saldiri_senaryolari.py` | 4 | Kuruluma özel 24 elle saldırı senaryosu (anahtarsız webhook, CSRF, yol geçişi, `__proto__`, public API, port yayını...). Gerçek anahtar kullanmaz, LLM çağırmaz. |
-| `compare_results.py` | 4 | Güvenlik araçlarının çıktılarını (JSON/SARIF) okuyup Markdown karşılaştırma tablosu üretir |
+| `compare_results.py` | 4 | Güvenlik araçlarının çıktılarını (SARIF/JSON) Juice Shop'un kaynak koddaki açık işaretlerine (cevap anahtarı) göre puanlar: hangi açığı hangi araç tam satırında buldu; bağımlılık tarayıcılarını birbirleriyle karşılaştırır, Markdown + JSON üretir ([docs/juice-shop-karsilastirma.md](../docs/juice-shop-karsilastirma.md)). Bağımlılıksız. Taramalar: `scripts/juice_shop_tara.sh`, yapay zeka için ipuçsuz kopya: `scripts/juice_shop_kor_kopya.py`. |
 
 ## Kurulum
 

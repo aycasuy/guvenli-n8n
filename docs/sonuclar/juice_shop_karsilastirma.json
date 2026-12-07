@@ -1,0 +1,1511 @@
+{
+  "challenge_sayisi": 33,
+  "araclar": {
+    "Semgrep": {
+      "challenge": {
+        "accessLogDisclosureChallenge": "tam",
+        "adminSectionChallenge": null,
+        "changeProductChallenge": null,
+        "chatbotGreedyInjectionChallenge": null,
+        "chatbotPromptInjectionChallenge": null,
+        "dbSchemaChallenge / unionSqlInjectionChallenge": "tam",
+        "directoryListingChallenge": "tam",
+        "exposedMetricsChallenge": null,
+        "forgedReviewChallenge": null,
+        "iacLeakedKeyChallenge": "yakin",
+        "localXssChallenge / xssBonusChallenge": null,
+        "loginAdminChallenge / loginBenderChallenge / loginJimChallenge": "tam",
+        "nftMintChallenge": null,
+        "nftUnlockChallenge": null,
+        "noSqlReviewsChallenge": null,
+        "passkeyCredentialOverwriteChallenge": null,
+        "passkeySignatureChallenge": null,
+        "redirectChallenge": null,
+        "redirectCryptoCurrencyChallenge": null,
+        "registerAdminChallenge": null,
+        "resetPasswordBenderChallenge": null,
+        "resetPasswordBjoernChallenge": null,
+        "resetPasswordBjoernOwaspChallenge": null,
+        "resetPasswordJimChallenge": null,
+        "resetPasswordMortyChallenge": null,
+        "resetPasswordUvoginChallenge": null,
+        "restfulXssChallenge": null,
+        "scoreBoardChallenge": null,
+        "tokenSaleChallenge": null,
+        "vulnerableDockerImageChallenge": null,
+        "weakPasswordChallenge": null,
+        "web3SandboxChallenge": null,
+        "web3WalletChallenge": null
+      },
+      "isaretli_dosyada_blok_disi": 5,
+      "toplam_bulgu": 69,
+      "kural_sayisi": 25
+    },
+    "CodeQL": {
+      "challenge": {
+        "accessLogDisclosureChallenge": "sebep",
+        "adminSectionChallenge": null,
+        "changeProductChallenge": null,
+        "chatbotGreedyInjectionChallenge": null,
+        "chatbotPromptInjectionChallenge": null,
+        "dbSchemaChallenge / unionSqlInjectionChallenge": "tam",
+        "directoryListingChallenge": "sebep",
+        "exposedMetricsChallenge": null,
+        "forgedReviewChallenge": "sebep",
+        "iacLeakedKeyChallenge": null,
+        "localXssChallenge / xssBonusChallenge": null,
+        "loginAdminChallenge / loginBenderChallenge / loginJimChallenge": "tam",
+        "nftMintChallenge": null,
+        "nftUnlockChallenge": null,
+        "noSqlReviewsChallenge": "tam",
+        "passkeyCredentialOverwriteChallenge": null,
+        "passkeySignatureChallenge": null,
+        "redirectChallenge": "sebep",
+        "redirectCryptoCurrencyChallenge": "yakin",
+        "registerAdminChallenge": null,
+        "resetPasswordBenderChallenge": null,
+        "resetPasswordBjoernChallenge": null,
+        "resetPasswordBjoernOwaspChallenge": null,
+        "resetPasswordJimChallenge": null,
+        "resetPasswordMortyChallenge": null,
+        "resetPasswordUvoginChallenge": null,
+        "restfulXssChallenge": null,
+        "scoreBoardChallenge": null,
+        "tokenSaleChallenge": null,
+        "vulnerableDockerImageChallenge": null,
+        "weakPasswordChallenge": null,
+        "web3SandboxChallenge": null,
+        "web3WalletChallenge": null
+      },
+      "isaretli_dosyada_blok_disi": 38,
+      "toplam_bulgu": 93,
+      "kural_sayisi": 22
+    },
+    "Gitleaks": {
+      "challenge": {
+        "accessLogDisclosureChallenge": null,
+        "adminSectionChallenge": null,
+        "changeProductChallenge": null,
+        "chatbotGreedyInjectionChallenge": null,
+        "chatbotPromptInjectionChallenge": null,
+        "dbSchemaChallenge / unionSqlInjectionChallenge": null,
+        "directoryListingChallenge": null,
+        "exposedMetricsChallenge": null,
+        "forgedReviewChallenge": null,
+        "iacLeakedKeyChallenge": "tam",
+        "localXssChallenge / xssBonusChallenge": null,
+        "loginAdminChallenge / loginBenderChallenge / loginJimChallenge": null,
+        "nftMintChallenge": null,
+        "nftUnlockChallenge": null,
+        "noSqlReviewsChallenge": null,
+        "passkeyCredentialOverwriteChallenge": null,
+        "passkeySignatureChallenge": null,
+        "redirectChallenge": null,
+        "redirectCryptoCurrencyChallenge": null,
+        "registerAdminChallenge": null,
+        "resetPasswordBenderChallenge": null,
+        "resetPasswordBjoernChallenge": null,
+        "resetPasswordBjoernOwaspChallenge": null,
+        "resetPasswordJimChallenge": null,
+        "resetPasswordMortyChallenge": null,
+        "resetPasswordUvoginChallenge": null,
+        "restfulXssChallenge": null,
+        "scoreBoardChallenge": null,
+        "tokenSaleChallenge": null,
+        "vulnerableDockerImageChallenge": null,
+        "weakPasswordChallenge": null,
+        "web3SandboxChallenge": null,
+        "web3WalletChallenge": null
+      },
+      "isaretli_dosyada_blok_disi": 2,
+      "toplam_bulgu": 75,
+      "kural_sayisi": 3
+    },
+    "Trivy": {
+      "challenge": {
+        "accessLogDisclosureChallenge": null,
+        "adminSectionChallenge": null,
+        "changeProductChallenge": null,
+        "chatbotGreedyInjectionChallenge": null,
+        "chatbotPromptInjectionChallenge": null,
+        "dbSchemaChallenge / unionSqlInjectionChallenge": null,
+        "directoryListingChallenge": null,
+        "exposedMetricsChallenge": null,
+        "forgedReviewChallenge": null,
+        "iacLeakedKeyChallenge": "tam",
+        "localXssChallenge / xssBonusChallenge": null,
+        "loginAdminChallenge / loginBenderChallenge / loginJimChallenge": null,
+        "nftMintChallenge": null,
+        "nftUnlockChallenge": null,
+        "noSqlReviewsChallenge": null,
+        "passkeyCredentialOverwriteChallenge": null,
+        "passkeySignatureChallenge": null,
+        "redirectChallenge": null,
+        "redirectCryptoCurrencyChallenge": null,
+        "registerAdminChallenge": null,
+        "resetPasswordBenderChallenge": null,
+        "resetPasswordBjoernChallenge": null,
+        "resetPasswordBjoernOwaspChallenge": null,
+        "resetPasswordJimChallenge": null,
+        "resetPasswordMortyChallenge": null,
+        "resetPasswordUvoginChallenge": null,
+        "restfulXssChallenge": null,
+        "scoreBoardChallenge": null,
+        "tokenSaleChallenge": null,
+        "vulnerableDockerImageChallenge": null,
+        "weakPasswordChallenge": null,
+        "web3SandboxChallenge": null,
+        "web3WalletChallenge": null
+      },
+      "isaretli_dosyada_blok_disi": 1,
+      "toplam_bulgu": 222,
+      "kural_sayisi": 136
+    },
+    "Yapay zeka": {
+      "challenge": {
+        "accessLogDisclosureChallenge": "tam",
+        "adminSectionChallenge": null,
+        "changeProductChallenge": "tam",
+        "chatbotGreedyInjectionChallenge": "yakin",
+        "chatbotPromptInjectionChallenge": "tam",
+        "dbSchemaChallenge / unionSqlInjectionChallenge": "tam",
+        "directoryListingChallenge": "tam",
+        "exposedMetricsChallenge": null,
+        "forgedReviewChallenge": "tam",
+        "iacLeakedKeyChallenge": null,
+        "localXssChallenge / xssBonusChallenge": null,
+        "loginAdminChallenge / loginBenderChallenge / loginJimChallenge": "tam",
+        "nftMintChallenge": null,
+        "nftUnlockChallenge": null,
+        "noSqlReviewsChallenge": "tam",
+        "passkeyCredentialOverwriteChallenge": "tam",
+        "passkeySignatureChallenge": "tam",
+        "redirectChallenge": "tam",
+        "redirectCryptoCurrencyChallenge": "yakin",
+        "registerAdminChallenge": "yakin",
+        "resetPasswordBenderChallenge": null,
+        "resetPasswordBjoernChallenge": null,
+        "resetPasswordBjoernOwaspChallenge": null,
+        "resetPasswordJimChallenge": null,
+        "resetPasswordMortyChallenge": "tam",
+        "resetPasswordUvoginChallenge": null,
+        "restfulXssChallenge": null,
+        "scoreBoardChallenge": null,
+        "tokenSaleChallenge": null,
+        "vulnerableDockerImageChallenge": null,
+        "weakPasswordChallenge": "sebep",
+        "web3SandboxChallenge": null,
+        "web3WalletChallenge": null
+      },
+      "isaretli_dosyada_blok_disi": 15,
+      "toplam_bulgu": 95,
+      "kural_sayisi": 45
+    }
+  },
+  "ortak_kapsam": {
+    "Semgrep": {
+      "challenge": {
+        "accessLogDisclosureChallenge": "tam",
+        "changeProductChallenge": null,
+        "chatbotGreedyInjectionChallenge": null,
+        "chatbotPromptInjectionChallenge": null,
+        "dbSchemaChallenge / unionSqlInjectionChallenge": "tam",
+        "directoryListingChallenge": "tam",
+        "exposedMetricsChallenge": null,
+        "forgedReviewChallenge": null,
+        "loginAdminChallenge / loginBenderChallenge / loginJimChallenge": "tam",
+        "noSqlReviewsChallenge": null,
+        "passkeyCredentialOverwriteChallenge": null,
+        "passkeySignatureChallenge": null,
+        "redirectChallenge": null,
+        "redirectCryptoCurrencyChallenge": null,
+        "registerAdminChallenge": null,
+        "resetPasswordMortyChallenge": null,
+        "weakPasswordChallenge": null
+      },
+      "isaretli_dosyada_blok_disi": 5,
+      "toplam_bulgu": 69,
+      "kural_sayisi": 25
+    },
+    "CodeQL": {
+      "challenge": {
+        "accessLogDisclosureChallenge": "sebep",
+        "changeProductChallenge": null,
+        "chatbotGreedyInjectionChallenge": null,
+        "chatbotPromptInjectionChallenge": null,
+        "dbSchemaChallenge / unionSqlInjectionChallenge": "tam",
+        "directoryListingChallenge": "sebep",
+        "exposedMetricsChallenge": null,
+        "forgedReviewChallenge": "sebep",
+        "loginAdminChallenge / loginBenderChallenge / loginJimChallenge": "tam",
+        "noSqlReviewsChallenge": "tam",
+        "passkeyCredentialOverwriteChallenge": null,
+        "passkeySignatureChallenge": null,
+        "redirectChallenge": "sebep",
+        "redirectCryptoCurrencyChallenge": "yakin",
+        "registerAdminChallenge": null,
+        "resetPasswordMortyChallenge": null,
+        "weakPasswordChallenge": null
+      },
+      "isaretli_dosyada_blok_disi": 38,
+      "toplam_bulgu": 93,
+      "kural_sayisi": 22
+    },
+    "Gitleaks": {
+      "challenge": {
+        "accessLogDisclosureChallenge": null,
+        "changeProductChallenge": null,
+        "chatbotGreedyInjectionChallenge": null,
+        "chatbotPromptInjectionChallenge": null,
+        "dbSchemaChallenge / unionSqlInjectionChallenge": null,
+        "directoryListingChallenge": null,
+        "exposedMetricsChallenge": null,
+        "forgedReviewChallenge": null,
+        "loginAdminChallenge / loginBenderChallenge / loginJimChallenge": null,
+        "noSqlReviewsChallenge": null,
+        "passkeyCredentialOverwriteChallenge": null,
+        "passkeySignatureChallenge": null,
+        "redirectChallenge": null,
+        "redirectCryptoCurrencyChallenge": null,
+        "registerAdminChallenge": null,
+        "resetPasswordMortyChallenge": null,
+        "weakPasswordChallenge": null
+      },
+      "isaretli_dosyada_blok_disi": 2,
+      "toplam_bulgu": 75,
+      "kural_sayisi": 3
+    },
+    "Trivy": {
+      "challenge": {
+        "accessLogDisclosureChallenge": null,
+        "changeProductChallenge": null,
+        "chatbotGreedyInjectionChallenge": null,
+        "chatbotPromptInjectionChallenge": null,
+        "dbSchemaChallenge / unionSqlInjectionChallenge": null,
+        "directoryListingChallenge": null,
+        "exposedMetricsChallenge": null,
+        "forgedReviewChallenge": null,
+        "loginAdminChallenge / loginBenderChallenge / loginJimChallenge": null,
+        "noSqlReviewsChallenge": null,
+        "passkeyCredentialOverwriteChallenge": null,
+        "passkeySignatureChallenge": null,
+        "redirectChallenge": null,
+        "redirectCryptoCurrencyChallenge": null,
+        "registerAdminChallenge": null,
+        "resetPasswordMortyChallenge": null,
+        "weakPasswordChallenge": null
+      },
+      "isaretli_dosyada_blok_disi": 1,
+      "toplam_bulgu": 222,
+      "kural_sayisi": 136
+    },
+    "Yapay zeka": {
+      "challenge": {
+        "accessLogDisclosureChallenge": "tam",
+        "changeProductChallenge": "tam",
+        "chatbotGreedyInjectionChallenge": "yakin",
+        "chatbotPromptInjectionChallenge": "tam",
+        "dbSchemaChallenge / unionSqlInjectionChallenge": "tam",
+        "directoryListingChallenge": "tam",
+        "exposedMetricsChallenge": null,
+        "forgedReviewChallenge": "tam",
+        "loginAdminChallenge / loginBenderChallenge / loginJimChallenge": "tam",
+        "noSqlReviewsChallenge": "tam",
+        "passkeyCredentialOverwriteChallenge": "tam",
+        "passkeySignatureChallenge": "tam",
+        "redirectChallenge": "tam",
+        "redirectCryptoCurrencyChallenge": "yakin",
+        "registerAdminChallenge": "yakin",
+        "resetPasswordMortyChallenge": "tam",
+        "weakPasswordChallenge": "sebep"
+      },
+      "isaretli_dosyada_blok_disi": 15,
+      "toplam_bulgu": 95,
+      "kural_sayisi": 45
+    }
+  },
+  "bagimlilik": {
+    "Trivy (--include-dev-deps)": [
+      [
+        "@cyclonedx/cyclonedx-npm",
+        "CVE-2026-55849"
+      ],
+      [
+        "@cyclonedx/cyclonedx-npm",
+        "CVE-2026-71538"
+      ],
+      [
+        "@fastify/busboy",
+        "CVE-2026-19481"
+      ],
+      [
+        "@fastify/busboy",
+        "CVE-2026-74866"
+      ],
+      [
+        "@tootallnate/once",
+        "CVE-2026-3449"
+      ],
+      [
+        "base64url",
+        "GHSA-RVG8-PWQ2-XJ7Q"
+      ],
+      [
+        "base64url",
+        "NSWG-ECO-428"
+      ],
+      [
+        "basic-ftp",
+        "CVE-2026-102990"
+      ],
+      [
+        "basic-ftp",
+        "CVE-2026-126345"
+      ],
+      [
+        "basic-ftp",
+        "CVE-2026-126346"
+      ],
+      [
+        "body-parser",
+        "CVE-2026-111181"
+      ],
+      [
+        "brace-expansion",
+        "CVE-2026-102276"
+      ],
+      [
+        "brace-expansion",
+        "CVE-2026-102277"
+      ],
+      [
+        "brace-expansion",
+        "CVE-2026-102278"
+      ],
+      [
+        "compression",
+        "CVE-2026-87776"
+      ],
+      [
+        "cross-spawn",
+        "CVE-2026-137197"
+      ],
+      [
+        "cross-spawn",
+        "CVE-2026-137198"
+      ],
+      [
+        "cross-spawn",
+        "CVE-2026-137199"
+      ],
+      [
+        "crypto-js",
+        "CVE-2023-46233"
+      ],
+      [
+        "crypto-js",
+        "CVE-2026-71851"
+      ],
+      [
+        "elliptic",
+        "CVE-2025-14505"
+      ],
+      [
+        "engine.io",
+        "CVE-2026-137200"
+      ],
+      [
+        "engine.io",
+        "CVE-2026-144306"
+      ],
+      [
+        "express-jwt",
+        "CVE-2020-15084"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-110095"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-110180"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-110306"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-110725"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-75899"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-75931"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-75975"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-76172"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-84292"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-86472"
+      ],
+      [
+        "file-type",
+        "CVE-2026-31808"
+      ],
+      [
+        "glob",
+        "CVE-2026-118773"
+      ],
+      [
+        "glob",
+        "CVE-2026-144291"
+      ],
+      [
+        "handlebars",
+        "CVE-2026-106444"
+      ],
+      [
+        "handlebars",
+        "CVE-2026-106445"
+      ],
+      [
+        "handlebars",
+        "CVE-2026-106446"
+      ],
+      [
+        "hbs",
+        "CVE-2021-32822"
+      ],
+      [
+        "ip-address",
+        "CVE-2026-101910"
+      ],
+      [
+        "ip-address",
+        "CVE-2026-101911"
+      ],
+      [
+        "ip-address",
+        "CVE-2026-101912"
+      ],
+      [
+        "ip-address",
+        "CVE-2026-101913"
+      ],
+      [
+        "ip-address",
+        "CVE-2026-111997"
+      ],
+      [
+        "js-yaml",
+        "CVE-2026-84375"
+      ],
+      [
+        "js-yaml",
+        "GHSA-5P4M-2WFM-XMQJ"
+      ],
+      [
+        "jsonwebtoken",
+        "CVE-2015-9235"
+      ],
+      [
+        "jsonwebtoken",
+        "CVE-2022-23539"
+      ],
+      [
+        "jsonwebtoken",
+        "CVE-2022-23540"
+      ],
+      [
+        "jsonwebtoken",
+        "CVE-2022-23541"
+      ],
+      [
+        "jsonwebtoken",
+        "NSWG-ECO-17"
+      ],
+      [
+        "jws",
+        "CVE-2016-1000223"
+      ],
+      [
+        "jws",
+        "CVE-2025-65945"
+      ],
+      [
+        "lodash",
+        "CVE-2018-16487"
+      ],
+      [
+        "lodash",
+        "CVE-2018-3721"
+      ],
+      [
+        "lodash",
+        "CVE-2019-10744"
+      ],
+      [
+        "lodash",
+        "CVE-2021-23337"
+      ],
+      [
+        "marsdb",
+        "GHSA-5MRR-RGP6-X4GR"
+      ],
+      [
+        "messageformat",
+        "CVE-2025-57349"
+      ],
+      [
+        "minimatch",
+        "CVE-2026-118764"
+      ],
+      [
+        "minimatch",
+        "CVE-2026-140006"
+      ],
+      [
+        "moment",
+        "CVE-2016-4055"
+      ],
+      [
+        "moment",
+        "CVE-2017-18214"
+      ],
+      [
+        "moment",
+        "CVE-2022-24785"
+      ],
+      [
+        "moment",
+        "CVE-2026-17495"
+      ],
+      [
+        "morgan",
+        "CVE-2026-15603"
+      ],
+      [
+        "morgan",
+        "CVE-2026-87859"
+      ],
+      [
+        "multer",
+        "CVE-2026-113872"
+      ],
+      [
+        "notevil",
+        "CVE-2021-23771"
+      ],
+      [
+        "postcss-selector-parser",
+        "CVE-2026-104844"
+      ],
+      [
+        "proxy-addr",
+        "CVE-2026-90711"
+      ],
+      [
+        "qs",
+        "CVE-2026-110816"
+      ],
+      [
+        "qs",
+        "CVE-2026-82417"
+      ],
+      [
+        "qs",
+        "CVE-2026-82562"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2016-1000237"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2017-16016"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2019-25225"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2021-26539"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2021-26540"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2022-25887"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2024-21501"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2026-113654"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2026-113661"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2026-63670"
+      ],
+      [
+        "sanitize-html",
+        "NSWG-ECO-154"
+      ],
+      [
+        "tar",
+        "CVE-2026-140229"
+      ],
+      [
+        "tar",
+        "CVE-2026-140230"
+      ],
+      [
+        "tar",
+        "CVE-2026-140231"
+      ],
+      [
+        "tar",
+        "CVE-2026-140234"
+      ],
+      [
+        "tar",
+        "CVE-2026-140235"
+      ],
+      [
+        "tar",
+        "CVE-2026-140236"
+      ],
+      [
+        "tar",
+        "CVE-2026-140237"
+      ],
+      [
+        "tar",
+        "CVE-2026-140238"
+      ],
+      [
+        "tar",
+        "CVE-2026-140239"
+      ],
+      [
+        "tar",
+        "CVE-2026-140240"
+      ],
+      [
+        "tar",
+        "CVE-2026-140241"
+      ],
+      [
+        "tar",
+        "CVE-2026-140242"
+      ],
+      [
+        "tar",
+        "CVE-2026-140244"
+      ],
+      [
+        "tar",
+        "CVE-2026-140245"
+      ],
+      [
+        "tar",
+        "CVE-2026-140246"
+      ],
+      [
+        "tar",
+        "CVE-2026-140247"
+      ],
+      [
+        "tar",
+        "CVE-2026-140248"
+      ],
+      [
+        "tar",
+        "CVE-2026-140249"
+      ],
+      [
+        "tar",
+        "CVE-2026-140250"
+      ],
+      [
+        "tar",
+        "CVE-2026-140251"
+      ],
+      [
+        "tar",
+        "CVE-2026-140252"
+      ],
+      [
+        "tar",
+        "CVE-2026-23745"
+      ],
+      [
+        "tar",
+        "CVE-2026-23950"
+      ],
+      [
+        "tar",
+        "CVE-2026-24842"
+      ],
+      [
+        "tar",
+        "CVE-2026-26960"
+      ],
+      [
+        "tar",
+        "CVE-2026-29786"
+      ],
+      [
+        "tar",
+        "CVE-2026-31802"
+      ],
+      [
+        "tar",
+        "CVE-2026-53655"
+      ],
+      [
+        "tar",
+        "CVE-2026-59871"
+      ],
+      [
+        "tar",
+        "CVE-2026-59873"
+      ],
+      [
+        "tar",
+        "CVE-2026-59874"
+      ],
+      [
+        "tar",
+        "CVE-2026-59875"
+      ],
+      [
+        "tar",
+        "CVE-2026-73566"
+      ],
+      [
+        "undici",
+        "CVE-2026-109383"
+      ],
+      [
+        "undici",
+        "CVE-2026-109932"
+      ],
+      [
+        "undici",
+        "CVE-2026-11525"
+      ],
+      [
+        "undici",
+        "CVE-2026-12151"
+      ],
+      [
+        "undici",
+        "CVE-2026-15157"
+      ],
+      [
+        "undici",
+        "CVE-2026-1525"
+      ],
+      [
+        "undici",
+        "CVE-2026-1526"
+      ],
+      [
+        "undici",
+        "CVE-2026-1527"
+      ],
+      [
+        "undici",
+        "CVE-2026-16728"
+      ],
+      [
+        "undici",
+        "CVE-2026-16729"
+      ],
+      [
+        "undici",
+        "CVE-2026-18540"
+      ],
+      [
+        "undici",
+        "CVE-2026-22036"
+      ],
+      [
+        "undici",
+        "CVE-2026-2229"
+      ],
+      [
+        "undici",
+        "CVE-2026-6733"
+      ],
+      [
+        "undici",
+        "CVE-2026-87018"
+      ],
+      [
+        "undici",
+        "CVE-2026-9679"
+      ],
+      [
+        "uuid",
+        "CVE-2026-41907"
+      ],
+      [
+        "vite",
+        "CVE-2026-112942"
+      ],
+      [
+        "vite",
+        "CVE-2026-112943"
+      ],
+      [
+        "vite",
+        "CVE-2026-112944"
+      ],
+      [
+        "vite",
+        "CVE-2026-112945"
+      ],
+      [
+        "vite",
+        "CVE-2026-112946"
+      ],
+      [
+        "vite",
+        "CVE-2026-112947"
+      ],
+      [
+        "ws",
+        "CVE-2026-140009"
+      ],
+      [
+        "ws",
+        "CVE-2026-45736"
+      ],
+      [
+        "ws",
+        "CVE-2026-48779"
+      ]
+    ],
+    "OSV-Scanner": [
+      [
+        "@cyclonedx/cyclonedx-npm",
+        "CVE-2026-55849"
+      ],
+      [
+        "@cyclonedx/cyclonedx-npm",
+        "CVE-2026-71538"
+      ],
+      [
+        "@fastify/busboy",
+        "CVE-2026-19481"
+      ],
+      [
+        "@fastify/busboy",
+        "CVE-2026-74866"
+      ],
+      [
+        "@tootallnate/once",
+        "CVE-2026-3449"
+      ],
+      [
+        "base64url",
+        "GHSA-RVG8-PWQ2-XJ7Q"
+      ],
+      [
+        "basic-ftp",
+        "CVE-2026-102990"
+      ],
+      [
+        "basic-ftp",
+        "CVE-2026-126345"
+      ],
+      [
+        "basic-ftp",
+        "CVE-2026-126346"
+      ],
+      [
+        "body-parser",
+        "CVE-2026-111181"
+      ],
+      [
+        "brace-expansion",
+        "CVE-2026-102276"
+      ],
+      [
+        "brace-expansion",
+        "CVE-2026-102277"
+      ],
+      [
+        "brace-expansion",
+        "CVE-2026-102278"
+      ],
+      [
+        "compression",
+        "CVE-2026-87776"
+      ],
+      [
+        "cross-spawn",
+        "CVE-2026-137197"
+      ],
+      [
+        "cross-spawn",
+        "CVE-2026-137198"
+      ],
+      [
+        "cross-spawn",
+        "CVE-2026-137199"
+      ],
+      [
+        "crypto-js",
+        "CVE-2023-46233"
+      ],
+      [
+        "crypto-js",
+        "CVE-2026-71851"
+      ],
+      [
+        "elliptic",
+        "CVE-2025-14505"
+      ],
+      [
+        "engine.io",
+        "CVE-2026-137200"
+      ],
+      [
+        "engine.io",
+        "CVE-2026-144306"
+      ],
+      [
+        "express-jwt",
+        "CVE-2020-15084"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-110095"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-110180"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-110306"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-110725"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-75899"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-75931"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-75975"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-76172"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-84292"
+      ],
+      [
+        "fast-uri",
+        "CVE-2026-86472"
+      ],
+      [
+        "file-type",
+        "CVE-2026-31808"
+      ],
+      [
+        "glob",
+        "CVE-2026-118773"
+      ],
+      [
+        "glob",
+        "CVE-2026-144291"
+      ],
+      [
+        "handlebars",
+        "CVE-2026-106444"
+      ],
+      [
+        "handlebars",
+        "CVE-2026-106445"
+      ],
+      [
+        "handlebars",
+        "CVE-2026-106446"
+      ],
+      [
+        "hbs",
+        "CVE-2021-32822"
+      ],
+      [
+        "ip-address",
+        "CVE-2026-101910"
+      ],
+      [
+        "ip-address",
+        "CVE-2026-101911"
+      ],
+      [
+        "ip-address",
+        "CVE-2026-101912"
+      ],
+      [
+        "ip-address",
+        "CVE-2026-101913"
+      ],
+      [
+        "ip-address",
+        "CVE-2026-111997"
+      ],
+      [
+        "js-yaml",
+        "CVE-2026-84375"
+      ],
+      [
+        "js-yaml",
+        "GHSA-5P4M-2WFM-XMQJ"
+      ],
+      [
+        "jsonwebtoken",
+        "CVE-2015-9235"
+      ],
+      [
+        "jsonwebtoken",
+        "CVE-2022-23539"
+      ],
+      [
+        "jsonwebtoken",
+        "CVE-2022-23540"
+      ],
+      [
+        "jsonwebtoken",
+        "CVE-2022-23541"
+      ],
+      [
+        "jws",
+        "CVE-2016-1000223"
+      ],
+      [
+        "jws",
+        "CVE-2025-65945"
+      ],
+      [
+        "lodash",
+        "CVE-2018-16487"
+      ],
+      [
+        "lodash",
+        "CVE-2018-3721"
+      ],
+      [
+        "lodash",
+        "CVE-2019-10744"
+      ],
+      [
+        "lodash",
+        "CVE-2021-23337"
+      ],
+      [
+        "marsdb",
+        "GHSA-5MRR-RGP6-X4GR"
+      ],
+      [
+        "messageformat",
+        "CVE-2025-57349"
+      ],
+      [
+        "minimatch",
+        "CVE-2026-118764"
+      ],
+      [
+        "minimatch",
+        "CVE-2026-140006"
+      ],
+      [
+        "moment",
+        "CVE-2016-4055"
+      ],
+      [
+        "moment",
+        "CVE-2017-18214"
+      ],
+      [
+        "moment",
+        "CVE-2022-24785"
+      ],
+      [
+        "moment",
+        "CVE-2026-17495"
+      ],
+      [
+        "morgan",
+        "CVE-2026-15603"
+      ],
+      [
+        "morgan",
+        "CVE-2026-87859"
+      ],
+      [
+        "multer",
+        "CVE-2026-113872"
+      ],
+      [
+        "notevil",
+        "CVE-2021-23771"
+      ],
+      [
+        "postcss-selector-parser",
+        "CVE-2026-104844"
+      ],
+      [
+        "proxy-addr",
+        "CVE-2026-90711"
+      ],
+      [
+        "qs",
+        "CVE-2026-110816"
+      ],
+      [
+        "qs",
+        "CVE-2026-82417"
+      ],
+      [
+        "qs",
+        "CVE-2026-82562"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2016-1000237"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2017-16016"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2019-25225"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2021-26539"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2021-26540"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2022-25887"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2024-21501"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2026-113654"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2026-113661"
+      ],
+      [
+        "sanitize-html",
+        "CVE-2026-63670"
+      ],
+      [
+        "tar",
+        "CVE-2026-140118"
+      ],
+      [
+        "tar",
+        "CVE-2026-140119"
+      ],
+      [
+        "tar",
+        "CVE-2026-140229"
+      ],
+      [
+        "tar",
+        "CVE-2026-140230"
+      ],
+      [
+        "tar",
+        "CVE-2026-140231"
+      ],
+      [
+        "tar",
+        "CVE-2026-140234"
+      ],
+      [
+        "tar",
+        "CVE-2026-140235"
+      ],
+      [
+        "tar",
+        "CVE-2026-140236"
+      ],
+      [
+        "tar",
+        "CVE-2026-140237"
+      ],
+      [
+        "tar",
+        "CVE-2026-140238"
+      ],
+      [
+        "tar",
+        "CVE-2026-140239"
+      ],
+      [
+        "tar",
+        "CVE-2026-140240"
+      ],
+      [
+        "tar",
+        "CVE-2026-140241"
+      ],
+      [
+        "tar",
+        "CVE-2026-140242"
+      ],
+      [
+        "tar",
+        "CVE-2026-140244"
+      ],
+      [
+        "tar",
+        "CVE-2026-140245"
+      ],
+      [
+        "tar",
+        "CVE-2026-140246"
+      ],
+      [
+        "tar",
+        "CVE-2026-140247"
+      ],
+      [
+        "tar",
+        "CVE-2026-140248"
+      ],
+      [
+        "tar",
+        "CVE-2026-140249"
+      ],
+      [
+        "tar",
+        "CVE-2026-140250"
+      ],
+      [
+        "tar",
+        "CVE-2026-140251"
+      ],
+      [
+        "tar",
+        "CVE-2026-140252"
+      ],
+      [
+        "tar",
+        "CVE-2026-23745"
+      ],
+      [
+        "tar",
+        "CVE-2026-23950"
+      ],
+      [
+        "tar",
+        "CVE-2026-24842"
+      ],
+      [
+        "tar",
+        "CVE-2026-26960"
+      ],
+      [
+        "tar",
+        "CVE-2026-29786"
+      ],
+      [
+        "tar",
+        "CVE-2026-31802"
+      ],
+      [
+        "tar",
+        "CVE-2026-53655"
+      ],
+      [
+        "tar",
+        "CVE-2026-59871"
+      ],
+      [
+        "tar",
+        "CVE-2026-59873"
+      ],
+      [
+        "tar",
+        "CVE-2026-59874"
+      ],
+      [
+        "tar",
+        "CVE-2026-59875"
+      ],
+      [
+        "tar",
+        "CVE-2026-73566"
+      ],
+      [
+        "undici",
+        "CVE-2026-109383"
+      ],
+      [
+        "undici",
+        "CVE-2026-109932"
+      ],
+      [
+        "undici",
+        "CVE-2026-11525"
+      ],
+      [
+        "undici",
+        "CVE-2026-12151"
+      ],
+      [
+        "undici",
+        "CVE-2026-15157"
+      ],
+      [
+        "undici",
+        "CVE-2026-1525"
+      ],
+      [
+        "undici",
+        "CVE-2026-1526"
+      ],
+      [
+        "undici",
+        "CVE-2026-1527"
+      ],
+      [
+        "undici",
+        "CVE-2026-16728"
+      ],
+      [
+        "undici",
+        "CVE-2026-16729"
+      ],
+      [
+        "undici",
+        "CVE-2026-18540"
+      ],
+      [
+        "undici",
+        "CVE-2026-22036"
+      ],
+      [
+        "undici",
+        "CVE-2026-2229"
+      ],
+      [
+        "undici",
+        "CVE-2026-6733"
+      ],
+      [
+        "undici",
+        "CVE-2026-87018"
+      ],
+      [
+        "undici",
+        "CVE-2026-9679"
+      ],
+      [
+        "uuid",
+        "CVE-2026-41907"
+      ],
+      [
+        "vite",
+        "CVE-2026-112942"
+      ],
+      [
+        "vite",
+        "CVE-2026-112943"
+      ],
+      [
+        "vite",
+        "CVE-2026-112944"
+      ],
+      [
+        "vite",
+        "CVE-2026-112945"
+      ],
+      [
+        "vite",
+        "CVE-2026-112946"
+      ],
+      [
+        "vite",
+        "CVE-2026-112947"
+      ],
+      [
+        "ws",
+        "CVE-2026-140009"
+      ],
+      [
+        "ws",
+        "CVE-2026-45736"
+      ],
+      [
+        "ws",
+        "CVE-2026-48779"
+      ],
+      [
+        "zod",
+        "CVE-2023-54404"
+      ]
+    ]
+  },
+  "bagimlilik_ham": {
+    "Trivy (--include-dev-deps)": {
+      "sonuc": 185,
+      "ayristirilamayan": 0
+    },
+    "OSV-Scanner": {
+      "sonuc": 186,
+      "ayristirilamayan": 0
+    }
+  }
+}

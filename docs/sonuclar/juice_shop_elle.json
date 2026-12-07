@@ -1,0 +1,11 @@
+{
+  "CodeQL": {
+    "accessLogDisclosureChallenge": "js/missing-rate-limiting: 'rate limit yok' uyarısı; açık, sunucu loglarının web'den listelenmesi",
+    "directoryListingChallenge": "js/missing-rate-limiting: 'rate limit yok' uyarısı; açık, /ftp dizin listelemesi",
+    "forgedReviewChallenge": "js/sql-injection (NoSQL sorgusu); açık, yorum yazarının istemciden alınması (sahiplik). NoSQL kısmı ayrıca noSqlReviewsChallenge olarak sayıldı",
+    "redirectChallenge": "js/type-confusion-through-parameter-tampering: aynı kontrolde başka (gerçek) bir zayıflık; açık, izin listesinin alt-metin (includes) eşleşmesi"
+  },
+  "Yapay zeka": {
+    "weakPasswordChallenge": "'parola MD5 ile saklanıyor' dedi; açık, zayıf parola politikası (uzunluk/sözlük kontrolü yok)"
+  }
+}
