@@ -1,0 +1,348 @@
+{
+  "name": "Akis 2 - Randevu Hatirlatma",
+  "nodes": [
+    {
+      "name": "Her Sabah 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Hatirlatmalari Olustur",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Yarının sonuna kadarki her aktif randevu için bir SMS hatırlatması. Mesajı trigger yazar.\n-- UNIQUE (randevu_id, tur, kanal) + ON CONFLICT: akış tekrar çalışsa da ikinci satır oluşmaz.\nINSERT INTO klinik.bildirimler (randevu_id, tur, kanal)\nSELECT id, 'hatirlatma', 'sms'\nFROM klinik.randevular\nWHERE durum = 'aktif'\n  AND randevu_zamani > now()\n  AND randevu_zamani < (date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') + interval '2 day') AT TIME ZONE 'Europe/Istanbul'\nON CONFLICT DO NOTHING;",
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Gonderilecek SMSler",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        480,
+        -200
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Gönderilmeyi bekleyen sms hatırlatmalarını SAHİPLEN (\"gonderiliyor\") ve döndür.\n-- FOR UPDATE SKIP LOCKED + \"durum = 'bekliyor'\" yeniden kontrolü: aynı anda çalışan iki akış\n-- aynı satırı alamaz. İptal edilen ya da saati geçmiş randevuya mesaj gitmez.\n-- Sadece gönderim için gereken alanlar döner (ad, sebep vb. yok).\n-- En üstte SELECT var: n8n 0 satırda hiç öğe üretmez, gönderim node'u çalışmaz.\nWITH alinan AS (\n  UPDATE klinik.bildirimler b SET durum = 'gonderiliyor'\n  FROM klinik.randevular r\n  WHERE r.id = b.randevu_id\n    AND b.durum = 'bekliyor'\n    AND b.id IN (\n      SELECT b2.id\n      FROM klinik.bildirimler b2\n      JOIN klinik.randevular r2 ON r2.id = b2.randevu_id\n      WHERE b2.tur = 'hatirlatma' AND b2.kanal = 'sms' AND b2.durum = 'bekliyor'\n        AND r2.durum = 'aktif' AND r2.telefon IS NOT NULL\n        AND r2.randevu_zamani > now()\n        AND r2.randevu_zamani < (date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') + interval '2 day') AT TIME ZONE 'Europe/Istanbul'\n      ORDER BY b2.id\n      LIMIT 200\n      FOR UPDATE OF b2 SKIP LOCKED\n    )\n  RETURNING b.id, r.telefon AS alici, b.mesaj\n)\nSELECT id, alici, mesaj FROM alinan ORDER BY id;",
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "SMS Gonder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        -200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "E6mLKptVDpBEnmtc",
+          "name": "SMS Mock Anahtari"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://sms-mock:8080/sms",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ to: $json.alici, text: $json.mesaj, ref: String($json.id) }) }}",
+        "options": {
+          "timeout": 5000,
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 200
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "SMS Gonderildi",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        960,
+        -300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE klinik.bildirimler SET durum = 'gonderildi' WHERE id = $1 AND durum = 'gonderiliyor';",
+        "options": {
+          "queryReplacement": "={{ [ $('Gonderilecek SMSler').item.json.id ] }}"
+        }
+      }
+    },
+    {
+      "name": "SMS Hatasi + E-posta Yedegi",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        960,
+        -100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- SMS gitmedi: satırı \"hata\" yap ve müşterinin e-postası varsa e-posta hatırlatması ekle.\n-- Tek komut: ya ikisi birden olur ya hiçbiri (yedek kaybolmaz).\nWITH hata AS (\n  UPDATE klinik.bildirimler SET durum = 'hata'\n  WHERE id = $1 AND durum = 'gonderiliyor'\n  RETURNING randevu_id\n)\nINSERT INTO klinik.bildirimler (randevu_id, tur, kanal)\nSELECT r.id, 'hatirlatma', 'eposta'\nFROM hata h JOIN klinik.randevular r ON r.id = h.randevu_id\nWHERE r.eposta IS NOT NULL AND r.durum = 'aktif'\nON CONFLICT DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [ $('Gonderilecek SMSler').item.json.id ] }}"
+        }
+      }
+    },
+    {
+      "name": "Gonderilecek E-postalar",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        480,
+        200
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Gönderilmeyi bekleyen eposta hatırlatmalarını SAHİPLEN (\"gonderiliyor\") ve döndür.\n-- FOR UPDATE SKIP LOCKED + \"durum = 'bekliyor'\" yeniden kontrolü: aynı anda çalışan iki akış\n-- aynı satırı alamaz. İptal edilen ya da saati geçmiş randevuya mesaj gitmez.\n-- Sadece gönderim için gereken alanlar döner (ad, sebep vb. yok).\n-- En üstte SELECT var: n8n 0 satırda hiç öğe üretmez, gönderim node'u çalışmaz.\nWITH alinan AS (\n  UPDATE klinik.bildirimler b SET durum = 'gonderiliyor'\n  FROM klinik.randevular r\n  WHERE r.id = b.randevu_id\n    AND b.durum = 'bekliyor'\n    AND b.id IN (\n      SELECT b2.id\n      FROM klinik.bildirimler b2\n      JOIN klinik.randevular r2 ON r2.id = b2.randevu_id\n      WHERE b2.tur = 'hatirlatma' AND b2.kanal = 'eposta' AND b2.durum = 'bekliyor'\n        AND r2.durum = 'aktif' AND r2.eposta IS NOT NULL\n        AND r2.randevu_zamani > now()\n        AND r2.randevu_zamani < (date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') + interval '2 day') AT TIME ZONE 'Europe/Istanbul'\n      ORDER BY b2.id\n      LIMIT 200\n      FOR UPDATE OF b2 SKIP LOCKED\n    )\n  RETURNING b.id, r.eposta AS alici, b.mesaj\n)\nSELECT id, alici, mesaj FROM alinan ORDER BY id;",
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "E-posta Gonder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "E6mLKptVDpBEnmtc",
+          "name": "SMS Mock Anahtari"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://sms-mock:8080/eposta",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ to: $json.alici, text: $json.mesaj, ref: String($json.id) }) }}",
+        "options": {
+          "timeout": 5000,
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 200
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "E-posta Gonderildi",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        960,
+        100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE klinik.bildirimler SET durum = 'gonderildi' WHERE id = $1 AND durum = 'gonderiliyor';",
+        "options": {
+          "queryReplacement": "={{ [ $('Gonderilecek E-postalar').item.json.id ] }}"
+        }
+      }
+    },
+    {
+      "name": "E-posta Hatasi",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        960,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE klinik.bildirimler SET durum = 'hata' WHERE id = $1 AND durum = 'gonderiliyor';",
+        "options": {
+          "queryReplacement": "={{ [ $('Gonderilecek E-postalar').item.json.id ] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Her Sabah 09:00": {
+      "main": [
+        [
+          {
+            "node": "Hatirlatmalari Olustur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hatirlatmalari Olustur": {
+      "main": [
+        [
+          {
+            "node": "Gonderilecek SMSler",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gonderilecek E-postalar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gonderilecek SMSler": {
+      "main": [
+        [
+          {
+            "node": "SMS Gonder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMS Gonder": {
+      "main": [
+        [
+          {
+            "node": "SMS Gonderildi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SMS Hatasi + E-posta Yedegi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gonderilecek E-postalar": {
+      "main": [
+        [
+          {
+            "node": "E-posta Gonder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "E-posta Gonder": {
+      "main": [
+        [
+          {
+            "node": "E-posta Gonderildi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "E-posta Hatasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Istanbul",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "executionTimeout": 300
+  }
+}

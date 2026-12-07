@@ -39,9 +39,10 @@ $env:RANDEVU_WEBHOOK_TOKEN = "<token>"      # komut satırına argüman olarak Y
 ## Testler
 
 ```powershell
-.venv\Scripts\python.exe -m pytest                                    # birim testleri (~450)
+.venv\Scripts\python.exe -m pytest                                    # birim testleri (~530)
 $env:ENTEGRASYON = "1"; .venv\Scripts\python.exe -m pytest -m entegrasyon   # gerçek Postgres'e karşı
 ```
 
 - **Birim testleri:** Her senaryo haftanın 7 günü × 4 farklı saat için çalışır. Böylece "yarın Pazar mı" gibi tarih sınırı hataları yakalanır.
-- **Entegrasyon testleri:** Python'un geçerli dediği her verinin gerçek veritabanından da geçtiğini doğrular. Hepsi `ROLLBACK` ile geri alınır, tabloya kalıcı bir şey yazılmaz.
+- **Sahte sağlayıcı (`test_sms_mock.py`):** mock/sms_mock.py'yi gerçek bir HTTP sunucusu olarak başlatıp anahtar, boyut, kesinti, maskeleme ve tekrar `ref` davranışını dener.
+- **Entegrasyon testleri:** Python'un geçerli dediği her verinin gerçek veritabanından da geçtiğini doğrular. Akış 2'nin SQL durum makinesi de sabit bir "şimdi" ile burada test edilir. Hepsi `ROLLBACK` ile geri alınır, tabloya kalıcı bir şey yazılmaz.

@@ -200,3 +200,119 @@ def test_akis_sorgusu_randevu_ve_bildirimi_birlikte_yazar():
     mesaj = next(s for s in satirlar if s.startswith("MESAJ "))
     assert veri["telefon"] not in mesaj and veri["sahip_adi"] not in mesaj
     assert not veri["eposta"] or veri["eposta"] not in mesaj
+
+
+# --- Akış 2 (hatırlatma) sorguları -------------------------------------------------------
+# Sorgular now() kullanır; test sabit bir "şimdi" koyar (2027-03-01 Pazartesi 09:00), böylece
+# her gün aynı sonucu verir. Senaryo, akışın n8n'de yapacağı adımları sırayla taklit eder.
+_AKIS2_SIMDI = "'2027-03-01 09:00:00+03'::timestamptz"
+
+
+def _akis2_sorgulari() -> dict[str, str]:
+    import json
+    akis = json.loads((KOK / "n8n" / "akis2_hatirlatma.json").read_text(encoding="utf-8"))
+    return {n["name"]: n["parameters"]["query"].replace("now()", _AKIS2_SIMDI)
+            for n in akis["nodes"] if n["type"] == "n8n-nodes-base.postgres"}
+
+
+def _randevu(telefon: str, eposta: str | None, zaman: str) -> str:
+    return (f"INSERT INTO klinik.randevular (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, "
+            f"randevu_zamani, kvkk_onay) VALUES ('Test Kisi', '{telefon}', {fd.sql_metin(eposta)}, "
+            f"'bit.ly/x Pamuk', 'kedi', '{zaman}', true);")
+
+
+def _bolum(cikti: str, ad: str) -> list[str]:
+    """'ADIM <ad>' satırından sonraki, bir sonraki ADIM/DURUM satırına kadarki satırlar."""
+    satirlar = cikti.splitlines()
+    i = satirlar.index(f"ADIM {ad}") + 1
+    sonuc = []
+    while i < len(satirlar) and not satirlar[i].startswith(("ADIM ", "DURUM ")):
+        if satirlar[i]:
+            sonuc.append(satirlar[i])
+        i += 1
+    return sonuc
+
+
+def test_akis2_hatirlatma_durum_makinesi():
+    q = _akis2_sorgulari()
+    bildirim = lambda tel, kanal: (f"(SELECT b.id FROM klinik.bildirimler b JOIN klinik.randevular r "
+                                   f"ON r.id = b.randevu_id WHERE r.telefon = '{tel}' AND b.kanal = '{kanal}')")
+    adim = lambda ad, sorgu, tel=None, kanal="sms": (
+        f"\\echo ADIM {ad}\n" + (sorgu.replace("$1", bildirim(tel, kanal)) if tel else sorgu))
+    durumlar = ("SELECT 'DURUM ' || string_agg(right(r.telefon, 4) || ':' || b.kanal || ':' || b.durum, ',' "
+                "ORDER BY r.telefon, b.kanal) FROM klinik.bildirimler b JOIN klinik.randevular r "
+                "ON r.id = b.randevu_id WHERE r.telefon LIKE '+90599%' AND b.tur = 'hatirlatma';")
+    sql = [
+        "BEGIN;",
+        # Var olan aktif randevular sonucu etkilemesin (hepsi ROLLBACK ile geri gelir).
+        "UPDATE klinik.randevular SET durum = 'iptal' WHERE durum = 'aktif';",
+        _randevu("+905990000001", "a@ornek.test", "2027-03-02 10:00+03"),   # normal
+        _randevu("+905990010000", "b@ornek.test", "2027-03-02 10:30+03"),   # SMS kesintisi, e-posta var
+        _randevu("+905990020000", None, "2027-03-02 11:00+03"),             # SMS kesintisi, e-posta yok
+        _randevu("+905990000004", "d@ornek.test", "2027-03-02 11:30+03"),   # oluşturmadan önce iptal
+        "UPDATE klinik.randevular SET durum = 'iptal' WHERE telefon = '+905990000004';",
+        _randevu("+905990000005", "e@ornek.test", "2027-03-03 10:00+03"),   # öbür gün
+        _randevu("+905990000006", "f@ornek.test", "2027-03-01 15:00+03"),   # bugün, daha sonra (kaçırılmış)
+        _randevu("+905990000007", "g@ornek.test", "2027-03-02 09:00+03"),   # yarın ilk slot (sınır)
+        _randevu("+905990000008", "h@ornek.test", "2027-03-02 17:30+03"),   # yarın son slot (sınır)
+        _randevu("+905990000009", "i@ornek.test", "2027-03-02 12:00+03"),   # oluştuktan sonra iptal
+        _randevu("+905990000010", "j@ornek.test", "2027-03-01 09:00+03"),   # saati geldi (geçmiş)
+        # Önceki günlerden kalmış "bekliyor" satırlar: saati geçmiş (0010) ve öbür güne ait (0005)
+        # hiçbir zaman sahiplenilmemeli.
+        "INSERT INTO klinik.bildirimler (randevu_id, tur, kanal) SELECT id, 'hatirlatma', 'sms' "
+        "FROM klinik.randevular WHERE telefon IN ('+905990000010', '+905990000005');",
+        adim("olustur", q["Hatirlatmalari Olustur"]),
+        "UPDATE klinik.randevular SET durum = 'iptal' WHERE telefon = '+905990000009';",
+        durumlar,
+        adim("sms_al", q["Gonderilecek SMSler"]),
+        # Aynı anda ikinci bir çalıştırma (ya da gönderimden sonra çöken bir çalıştırmanın tekrarı)
+        # sahiplenilmiş satırları ALAMAZ.
+        adim("sms_al_ikinci", q["Gonderilecek SMSler"]),
+        # Sahiplenilmemiş satır işaretlenemez (yanlış id ile bile).
+        adim("sahipsiz_isaret", q["SMS Gonderildi"], "+905990000010"),
+        adim("sms_ok1", q["SMS Gonderildi"], "+905990000001"),
+        adim("sms_ok6", q["SMS Gonderildi"], "+905990000006"),
+        adim("sms_ok7", q["SMS Gonderildi"], "+905990000007"),
+        adim("sms_ok8", q["SMS Gonderildi"], "+905990000008"),
+        adim("sms_hata_b", q["SMS Hatasi + E-posta Yedegi"], "+905990010000"),
+        adim("sms_hata_c", q["SMS Hatasi + E-posta Yedegi"], "+905990020000"),
+        durumlar,
+        adim("eposta_al", q["Gonderilecek E-postalar"]),
+        adim("eposta_ok_b", q["E-posta Gonderildi"], "+905990010000", "eposta"),
+        # --- Tekrar çalıştırma: hiçbir şey yeniden gönderilmemeli ---
+        adim("tekrar_olustur", q["Hatirlatmalari Olustur"]),
+        adim("tekrar_sms", q["Gonderilecek SMSler"]),
+        adim("tekrar_eposta", q["Gonderilecek E-postalar"]),
+        # Gönderilmiş satır "hata"ya çekilemez, yedek e-posta da açılamaz.
+        adim("gonderilmis_hata", q["SMS Hatasi + E-posta Yedegi"], "+905990000001"),
+        adim("gonderilmis_epostahata", q["E-posta Hatasi"], "+905990010000", "eposta"),
+        durumlar,
+        "ROLLBACK;",
+    ]
+    cikti = _psql("\n".join(sql))
+    assert "ERROR" not in cikti, cikti
+    durum = [s[len("DURUM "):] for s in cikti.splitlines() if s.startswith("DURUM ")]
+    # Oluşturma: şimdiden yarının sonuna kadarki aktif randevular (0001, 0006-0009, iki kesinti).
+    # 0004 iptal, 0005 ve 0010 satırlarını test elle ekledi.
+    assert durum[0] == ("0001:sms:bekliyor,0005:sms:bekliyor,0006:sms:bekliyor,0007:sms:bekliyor,"
+                        "0008:sms:bekliyor,0009:sms:bekliyor,0010:sms:bekliyor,"
+                        "0000:sms:bekliyor,0000:sms:bekliyor"), cikti
+    sms = [s.split("|") for s in _bolum(cikti, "sms_al")]
+    # Sahiplenme sırası id'ye göre; INSERT ... SELECT sırası garanti olmadığından kümeye bakılır.
+    assert sorted(alici for _, alici, _ in sms) == ["+905990000001", "+905990000006", "+905990000007",
+                                                   "+905990000008", "+905990010000", "+905990020000"], cikti
+    for _, _, mesaj in sms:
+        assert re.fullmatch(r"Hatırlatma: 0[12]\.03\.2027 saat [0-9]{2}:[0-9]{2} veteriner randevunuz var\. "
+                            r"Takip: [0-9a-f]{8}", mesaj), cikti
+        assert "Pamuk" not in mesaj and "bit.ly" not in mesaj and "Test Kisi" not in mesaj
+    assert _bolum(cikti, "sms_al_ikinci") == [], cikti
+    # SMS sonrası: kesintide e-postası olan için e-posta yedeği oluştu, olmayan için oluşmadı.
+    # Sahiplenilmemiş 0010 "gonderildi" yapılamadı; iptal edilen 0009 hiç alınmadı.
+    assert durum[1] == ("0001:sms:gonderildi,0005:sms:bekliyor,0006:sms:gonderildi,0007:sms:gonderildi,"
+                        "0008:sms:gonderildi,0009:sms:bekliyor,0010:sms:bekliyor,"
+                        "0000:eposta:bekliyor,0000:sms:hata,0000:sms:hata"), cikti
+    assert [s.split("|")[1] for s in _bolum(cikti, "eposta_al")] == ["b@ornek.test"], cikti
+    assert _bolum(cikti, "tekrar_sms") == [] and _bolum(cikti, "tekrar_eposta") == [], cikti
+    assert durum[2] == ("0001:sms:gonderildi,0005:sms:bekliyor,0006:sms:gonderildi,0007:sms:gonderildi,"
+                        "0008:sms:gonderildi,0009:sms:bekliyor,0010:sms:bekliyor,"
+                        "0000:eposta:gonderildi,0000:sms:hata,0000:sms:hata"), cikti

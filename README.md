@@ -11,7 +11,7 @@ otomasyonu ve bir **AI mesaj asistanı** çalışacak. Asistana prompt injection
 | Hafta | Konu | Durum |
 |---|---|---|
 | 1 | Sertleştirilmiş n8n + Postgres kurulumu, SECURITY.md, Gitleaks (yerel + CI) | ✅ Tamamlandı |
-| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | 🔄 Devam ediyor: randevu webhook'u (Akış 1) çalışıyor, kliniğe bildirimi aynı işlemde kuyruğa yazıyor ve 93/93 test vakasını geçiyor; en az yetkili DB rolü, Python sahte veri üretici + ~480 test hazır. Sırada: hatırlatma akışı ve form |
+| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | 🔄 Devam ediyor: randevu webhook'u (Akış 1) 93/93 test vakasını geçiyor; her sabah 09:00 hatırlatma akışı (Akış 2) SMS + e-posta yedeğiyle, çift gönderimsiz çalışıyor (sahte sağlayıcı); en az yetkili DB rolü, Python sahte veri üretici + ~530 test hazır. Sırada: HTML form |
 | 3 | n8n AI Agent: mesaj asistanı (aciliyet sınıflandırma, en az yetkili araçlar, loglama) | ⏳ |
 | 4 | Saldırı testi: AI agent'a prompt injection, OWASP ZAP, Juice Shop'ta 5 güvenlik aracının karşılaştırması | ⏳ |
 | 5 | Sunum: mimari diyagram, ekran görüntüleri, sonuç tabloları | ⏳ |
@@ -19,9 +19,11 @@ otomasyonu ve bir **AI mesaj asistanı** çalışacak. Asistana prompt injection
 ## Mimari (şimdilik)
 
 ```
-  Tarayıcı ──► 127.0.0.1:5678 ──► [ n8n 3.4.4 ] ──(internal ağ)──► [ Postgres 18.7 ]
-              (sadece bu bilgisayar)   │                       dışa kapalı, port yok
-                                       └──(egress ağ)──► dış API'ler (SMS, LLM: Hafta 2-3)
+  Tarayıcı ──► 127.0.0.1:5678 ──► [ n8n 3.4.4 ] ──(internal ağ)───► [ Postgres 18.7 ]
+              (sadece bu bilgisayar)   │                        dışa kapalı, port yok
+                                       ├──(saglayici ağı)──► [ sms-mock ] sahte SMS/e-posta sağlayıcısı
+                                       │                        Postgres'i göremez, dışa kapalı
+                                       └──(egress ağ)──► dış API'ler (LLM: Hafta 3)
 ```
 
 ## Kurulum
@@ -42,6 +44,12 @@ Randevu akışı (Akış 1):
 1. n8n'de iki credential oluştur: **Header Auth** (Name `X-Api-Key`, Value `.env`'deki `RANDEVU_WEBHOOK_TOKEN`, Allowed domains: None) ve **Postgres** (Host `postgres`, Database `n8n`, User `klinik_app`, şifre `.env`'deki `KLINIK_DB_PASSWORD`).
 2. Yeni workflow → sağ üst menü → **Import from File** → `n8n/akis1_randevu.json`. Webhook ve Postgres node'larında kendi credential'larını seç, sonra **Publish**.
 3. Test: önce `$env:RANDEVU_WEBHOOK_TOKEN` değişkenine `.env`'deki değeri koy, sonra `python tools\fake_data.py uret` ve `python tools\fake_data.py gonder --url http://127.0.0.1:5678/webhook/randevu` (bkz. [tools/README.md](tools/README.md)).
+
+Hatırlatma akışı (Akış 2):
+1. `.env`'de `SMS_MOCK_TOKEN` olmalı (`new-env.ps1` üretir). Bu satırdan önce oluşturulmuş bir `.env` varsa satırı elle ekle (en az 32 karakter rastgele değer); yoksa `docker compose` hiç çalışmaz. Sonra `scripts\db-migrate.ps1`'i tekrar çalıştır (bildirim durumları güncellenir).
+2. n8n'de **Header Auth** credential'ı oluştur: Name `X-Api-Key`, Value `.env`'deki `SMS_MOCK_TOKEN`, **Allowed HTTP Request Domains: Specific domains → `sms-mock`** (anahtar başka adrese gönderilemesin).
+3. **Import from File** → `n8n/akis2_hatirlatma.json`. Postgres ve HTTP Request node'larında credential'ları seç, **Publish**. Her sabah 09:00 (İstanbul) çalışır; denemek için **Execute workflow**.
+4. Kesinti denemesi: telefonu `0000` ile biten ya da e-postası `kesinti@…` olan randevular sahte sağlayıcıda 503 alır.
 
 > Not: `docker-compose.yml` proje adını sabit tutar (`name: n8n_proje`). Aynı bilgisayarda iki ayrı klonu aynı anda çalıştırmayın: ikisi de aynı veritabanı volume'unu kullanır.
 
@@ -67,12 +75,13 @@ Ayrıntılar, CVE → önlem eşleştirmesi ve doğrulama testleri için: **[SEC
 ## Proje yapısı
 
 ```
-docker-compose.yml   n8n + Postgres, sertleştirme ayarları
+docker-compose.yml   n8n + Postgres + sahte SMS sağlayıcısı, sertleştirme ayarları
 init-data.sh         Postgres'te yetkisiz uygulama kullanıcısı (n8n'in kendisi için)
 db/                  randevu şeması (SQL); scripts\db-migrate.ps1 ile uygulanır
 scripts/             .env üretici, DB migration + otomatik yetki testleri, yerel Gitleaks taraması
 docs/randevu-api.md  randevu webhook sözleşmesi (alanlar, kurallar, hata kodları)
-n8n/                 Akış 1 tanımı (JSON) ve doğrulama kodu; JSON, akis1_olustur.py ile üretilir
+n8n/                 Akış 1 ve 2 tanımları (JSON) ve doğrulama kodu; JSON'lar akisN_olustur.py ile üretilir
+mock/                sahte SMS/e-posta sağlayıcısı (Python, sadece standart kütüphane)
 tools/               Python: sözleşme kuralları, sahte veri üretici, pytest testleri (bkz. tools/README.md)
 SECURITY.md          tehdit modeli, CVE tablosu, doğrulama
 ```

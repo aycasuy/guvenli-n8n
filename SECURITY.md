@@ -86,8 +86,8 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 
 - **Ayrı şema ve en az yetkili rol:** n8n akışları veritabanına `klinik_app` ile bağlanır. Bu rol n8n'in iç tablolarını (kullanıcılar, şifreli credential'lar) **göremez**. Akışta SQL injection olsa bile saldırgan sadece randevu tablosuna erişebilir.
 - **Sütun seviyesinde yetki:**
-  - `INSERT` sadece sözleşmedeki 8 alana açık. `durum`, `takip_kodu`, `olusturuldu` ve `hatirlatma_gonderildi` veritabanında belirlenir. Böylece mass assignment'a karşı uygulamadaki kontrolün yanında veritabanında ikinci bir kilit var.
-  - `UPDATE` sadece `durum` ve `hatirlatma_gonderildi` sütunlarında açık. Ad, telefon ve zaman sonradan değiştirilemez.
+  - `INSERT` sadece sözleşmedeki 8 alana açık. `durum`, `takip_kodu` ve `olusturuldu` veritabanında belirlenir. Böylece mass assignment'a karşı uygulamadaki kontrolün yanında veritabanında ikinci bir kilit var.
+  - `UPDATE` sadece `durum` sütununda açık (iptal). Ad, telefon ve zaman sonradan değiştirilemez. (Eski `hatirlatma_gonderildi` sütunu artık kullanılmıyor; hatırlatmalar `klinik.bildirimler`'de izleniyor. Kullanılmayan yazma yetkisi bağımsız gözden geçirmede bulunup kaldırıldı.)
   - **Silme yetkisi yok.** İptal, durumun `iptal` yapılmasıyla olur.
 - **Önce sıfırla, sonra ver:** Migration her çalıştığında `klinik_app`'in tablo ve şema yetkilerini önce tamamen geri alır, sonra sadece gerekenleri verir. Elle eklenmiş fazladan bir yetki bir sonraki çalıştırmada temizlenir.
 - **Varsayılan PUBLIC yetkileri kapalı:** Postgres'te varsayılan olarak herkes her veritabanına bağlanabilir ve geçici tablo açabilir. `n8n`, `postgres` ve `template1` veritabanlarında bu kaldırıldı; `klinik_app` sadece `n8n` veritabanına bağlanabilir.
@@ -103,7 +103,7 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 - **Kendi şifresini değiştirme:** `klinik_app` kendi şifresini değiştirebilir (Postgres'te her rol yapabilir). SQL injection ile n8n'in bağlantısı kilitlenebilir; bu bir hizmet kesintisi riskidir. Asıl savunma, akışlarda SQL injection olmamasıdır (parametreli sorgular, Hafta 2 akışları).
 - **Saat dilimi farkı:** Python sabit UTC+3 kullanıyor, veritabanı `Europe/Istanbul`. Türkiye yaz saatine dönerse ikisi ayrışır.
 
-**Doğrulama:** `scripts\db-migrate.ps1` her çalıştığında 27 testi **otomatik** çalıştırır ve beklenmeyen bir sonuçta hata koduyla çıkar. Testlerin tamamı `BEGIN … ROLLBACK` içinde çalışır; yetki yanlışlıkla açılmış olsa bile kalıcı değişiklik olmaz.
+**Doğrulama:** `scripts\db-migrate.ps1` her çalıştığında 31 testi (27 yetki + 4 bağlantı) **otomatik** çalıştırır ve beklenmeyen bir sonuçta hata koduyla çıkar. Testlerin tamamı `BEGIN … ROLLBACK` içinde çalışır; yetki yanlışlıkla açılmış olsa bile kalıcı değişiklik olmaz.
 - Testin gerçekten hata yakaladığı da doğrulandı: `GRANT DELETE` elle verildiğinde test "beklenen=RED gelen=IZIN" deyip başarısız oldu. (Migration'a "önce sıfırla" adımı bu deneme sonucunda eklendi.)
 
 | Test (`klinik_app` olarak) | Beklenen | Sonuç (2026-12-07) |
@@ -113,9 +113,11 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 | `klinik` şemasında tablo oluşturma, geçici tablo oluşturma | red | ✅ |
 | INSERT ile `durum` ya da `takip_kodu` belirleme | red | ✅ |
 | Randevu okuma, sözleşme alanlarıyla ekleme, iptal etme | izin | ✅ |
-| Bildirim silme, metnini değiştirme ya da INSERT'te metin yazma, durumunu/gönderim zamanını elle belirleme, gönderilmişi geri alma | red | ✅ |
+| Bildirim silme, metnini değiştirme ya da INSERT'te metin yazma, durumunu/gönderim zamanını elle belirleme | red | ✅ |
+| Gönderilmiş, hatalı ya da sahiplenilmiş (`gonderiliyor`) bildirimi `bekliyor`a geri alma (tekrar gönderim) | red | ✅ |
+| Eski `hatirlatma_gonderildi` sütununa yazma | red | ✅ |
 | "Yeni randevu" bildirimini SMS kanalına yazma | kısıt ihlali | ✅ |
-| Bildirim okuma, gönderildi işaretleme, randevu + bildirimi tek komutta yazma | izin | ✅ |
+| Bildirim okuma, gönderildi işaretleme, `FOR UPDATE SKIP LOCKED` ile sahiplenme, randevu + bildirimi tek komutta yazma | izin | ✅ |
 | Yanlış şifreyle bağlantı, `postgres` veritabanına bağlantı | red | ✅ |
 | `klinik_app` ve `n8n_app` kendi veritabanına bağlantı | izin | ✅ |
 
@@ -157,8 +159,50 @@ Webhook (X-Api-Key) → Dogrula (Code) → Gecerli mi? ─hayır→ 400 {hata, m
 
 **Kalan riskler:**
 - **Kaydedilmeyen çalıştırmalar kısa süre durur:** n8n başarılı çalıştırmayı "silindi" diye işaretler, veriyi (telefon, e-posta ve `x-api-key` başlığı dahil) silme turunda siler. Tur varsayılan 15 dakikada birdi; `EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL=1` ile 1 dakikaya indirildi. Ölçüldü (2026-12-07): istekten sonra 59 saniyede veritabanında veri kalmadı. Hatalı çalıştırmalar hata ayıklama için tutulur (`EXECUTIONS_DATA_MAX_AGE=168`, 14 gün yerine 7 gün); veritabanına erişen biri bunları görebilir.
-- **Hatırlatma kaydı erkenden eklenebilir:** `klinik_app` herhangi bir randevu için (sabit metinli) hatırlatma kaydı ekleyebilir; UNIQUE kısıtı yüzünden gerçek hatırlatma sonra eklenemez. Akış 2'de yazıcı (Akış 1) ve gönderici için ayrı roller düşünülecek.
+- **Hatırlatma kaydı erkenden eklenebilir:** `klinik_app` herhangi bir randevu için hatırlatma kaydı ekleyebilir. Metin sabit ve alıcı randevunun kendi telefonu olduğu için etkisi "hatırlatma erken gider". Yazıcı (Akış 1) ve gönderici (Akış 2) için ayrı roller bir sonraki adım.
 - **İki kopya kural:** Kurallar hem JS'de hem Python'da var. Farklılaşmayı differential test yakalar, ama ikisi aynı hatayı yaparsa yakalamaz (bu yüzden sözleşme seviyesinde ayrıca testler var).
+
+### Akış 2: randevu hatırlatma (Hafta 2)
+Akış: [`n8n/akis2_hatirlatma.json`](n8n/akis2_hatirlatma.json) (`n8n/akis2_olustur.py` ile üretilir). Sahte sağlayıcı: [`mock/sms_mock.py`](mock/sms_mock.py).
+
+```
+Her sabah 09:00 → Hatirlatmalari Olustur (şimdi..yarının sonu, ON CONFLICT DO NOTHING)
+   ├─(1. üst dal) Gonderilecek SMSler (SAHİPLEN: bekliyor→gonderiliyor) → SMS Gonder (sms-mock)
+   │                 ├─ başarı → gonderildi
+   │                 └─ hata   → hata + (e-postası varsa) e-posta hatırlatması [tek SQL komutu]
+   └─(2. alt dal) Gonderilecek E-postalar (SAHİPLEN) → E-posta Gonder → gonderildi | hata
+```
+
+- **Önce sahiplen, sonra gönder:** Gönderici satırı göndermeden önce `UPDATE … SET durum='gonderiliyor' … FOR UPDATE SKIP LOCKED` ile alır. Aynı anda çalışan iki akış (ör. 09:00 + elle) aynı satırı alamaz; gönderimden sonra çöken bir çalıştırmanın satırı `gonderiliyor`da kalır ve tekrar gönderilmez. Yani teslim **en fazla bir kez**: çift SMS yerine (nadiren) eksik SMS tercih edildi. İlk sürümde önce okuyup sonra işaretliyordu; çökme ya da eşzamanlı çalışmada aynı SMS iki kez gidebilirdi (bağımsız gözden geçirmede bulundu).
+- **Sağlayıcıda ikinci kilit:** Her istek bildirim numarasını `ref` olarak gönderir. Mock, aynı kanal + `ref` ikinci kez gelirse mesajı tekrar göndermez (gerçek sağlayıcılardaki "idempotency key").
+- **Durum makinesi veritabanında:** `bekliyor → gonderiliyor → gonderildi | hata`. Geri dönüş trigger ile engelli; `klinik_app` hatalı ya da gönderilmiş bildirimleri `bekliyor`a çekip toplu tekrar gönderim yaptıramaz.
+- **SMS metninde müşterinin yazdığı hiçbir şey yok:** Metin sadece tarih, saat ve takip kodunun başı (`Hatırlatma: 08.12.2026 saat 10:00 veteriner randevunuz var. Takip: 9899bc42`). İlk sürümde hayvan adı da vardı. Telefon doğrulanmadığı için randevu alan biri hayvan adına `bit.ly/...` yazıp kliniğin adıyla başkasına SMS attırabilirdi (bağımsız gözden geçirmede bulundu).
+- **E-posta yedeği atomik:** SMS hatası ve e-posta kaydı tek SQL komutunda yazılır.
+- **Kaçırılan çalıştırma telafi edilir:** Pencere "yarın" değil "şimdi … yarının sonu". 09:00'da n8n kapalıysa ya da randevu 09:00'dan sonra alındıysa, sonraki (elle) çalıştırma eksik hatırlatmaları oluşturur. İptal edilmiş ve saati geçmiş randevuya mesaj gitmez.
+- **Anahtar sadece sağlayıcıya gidebilir:** "SMS Mock Anahtari" credential'ında *Allowed HTTP Request Domains* = `sms-mock`. Anahtarı başka adrese gönderen bir HTTP Request denendi; n8n "Domain not allowed" diyerek reddetti. Yönlendirme izlenmez (anahtar başka adrese taşınamaz). Anahtar n8n'e tek seferlik yerel bir sunucudan verildi, ekranda hiç görünmedi.
+- **Mock konteyneri sertleştirilmiş:** sabit imaj (`python:3.15.2-alpine`), sadece n8n ile paylaştığı ayrı iç ağ (`saglayici`; Postgres'i göremez, internete çıkamaz, port yayınlanmaz), root değil (65534), salt okunur dosya sistemi, tüm Linux yetkileri kapalı, bellek/PID sınırı. Anahtar `.env`'de yoksa konteyner hiç başlamaz. Loglarda alıcı maskeli (`+90555***0001`, `y***@ornek.test`), mesaj metni hiç yok.
+- **Gönderim hızı sınırlı:** Aynı anda en fazla 5 istek, çalıştırma başına kanal başına en fazla 200 mesaj.
+
+**Doğrulama (2026-12-07, yayındaki akışa karşı):**
+
+| Test | Beklenen | Sonuç |
+|---|---|---|
+| Yarın 5 aktif + 1 iptal randevu (normal, SMS kesintisi + e-posta, e-postasız kesinti, iki kanal birden kesinti) | 2 SMS gider, 3 hata; 1 e-posta yedeği gider, 1 hata; iptale mesaj yok | ✅ |
+| Akış ikinci kez çalıştırıldı | hiçbir mesaj tekrar gitmez | ✅ |
+| Sağlayıcı konteyneri durduruldu | akış çökmez; SMS ve e-posta `hata` | ✅ |
+| İki oturum aynı anda sahiplenmeye çalıştı (gerçek DB) | ikinci oturum 0 satır alır, beklemez | ✅ |
+| Hayvan adı `bit.ly/sahte` olan randevu | SMS metninde yok | ✅ |
+| Credential'ı `http://n8n:5678`'e gönderme | "Domain not allowed" | ✅ |
+| Mock'tan `postgres`'e bağlantı / internete çıkış | ad çözülemez / çıkamaz | ✅ |
+| SQL durum makinesi testi (`test_akis2_hatirlatma_durum_makinesi`, sabit "şimdi" ile) | tüm geçişler doğru | ✅ (koda bilerek konan 6 hatanın 6'sı yakalandı) |
+| Mock testleri (`test_sms_mock.py`: anahtar, boyut, tür, kesinti, maskeleme, tekrar `ref`) | | ✅ 42/42 |
+
+**Kalan riskler:**
+- **Telefon numarası doğrulanmıyor:** Randevu alan biri başkasının numarasını yazarsa o kişiye sabit metinli bir hatırlatma gider. Metinde serbest içerik olmadığı için oltalama aracı olmaz, ama istenmeyen mesajdır. Gerçek sistemde SMS ile doğrulama kodu gerekir.
+- **En fazla bir kez teslim:** Gönderim sırasında n8n çökerse satır `gonderiliyor`da kalır ve tekrar denenmez. Sağlayıcı yanıtı gecikirse (5 sn zaman aşımı) ya da bozuk gelirse mesaj gitmiş olsa bile `hata` sayılır ve e-posta yedeği de gider (çift mesaj, kabul edildi). Kendiliğinden yeniden deneme yok.
+- **Hatalı çalıştırmalar kişisel veri içerir:** Akış bir DB hatasıyla durursa çalıştırma kaydı (telefon, e-posta) 7 gün tutulur.
+- **Mock n8n'e ağ seviyesinde ulaşabilir** (aynı `saglayici` ağında). n8n'in webhook'ları anahtar ister; gerçek bir sağlayıcı zaten dışarıda olurdu.
+- **Testlerin sınırı:** n8n'in kendisi (eşleştirme, hata çıkışı, dal sırası) otomatik testte değil, elle canlı test edildi. Otomatik testler SQL'i gerçek veritabanında ve akış JSON'unun yapısını kontrol eder.
 
 ### Hesap
 - Tek kullanıcı (owner), güçlü ve benzersiz bir şifreyle.
