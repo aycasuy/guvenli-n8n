@@ -1,0 +1,333 @@
+{
+  "name": "Akis 1 - Randevu Talebi",
+  "nodes": [
+    {
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "ccf3b18c-8b1f-49b3-b57e-b7fcf0742297",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "j9BOwkp5JjyiZnlz",
+          "name": "Randevu Webhook Anahtari"
+        }
+      },
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "randevu",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "name": "Dogrula",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// Akış 1: randevu doğrulama\n// n8n Code node'u: Mode \"Run Once for Each Item\", Language \"JavaScript\".\n// Bu dosyanın TAMAMI Code node'una yapıştırılır. Repodaki kopya asıl kaynaktır;\n// n8n'de değiştirirsen buraya da geri kopyala.\n//\n// Kurallar: docs/randevu-api.md. Python karşılığı: tools/randevu_kurallari.py.\n// tools/tests/test_n8n_dogrulama.py bu kodu Node.js'te çalıştırıp binlerce girdide\n// Python kurallarıyla aynı sonucu verdiğini kontrol eder.\n//\n// Çıktı (her zaman tek öğe):\n//   geçerli:  { gecerli: true,  veri: { ...temizlenmiş 8 alan } }\n//   hatalı:   { gecerli: false, durum: 400, hata: \"<KOD>\", mesaj: \"<açıklama>\" }\n// Mesajlar alan ADINI söyler ama gönderilen DEĞERİ asla geri yazmaz.\n\nconst ALANLAR = ['sahip_adi', 'telefon', 'eposta', 'hayvan_adi', 'hayvan_turu', 'sebep', 'randevu_zamani', 'kvkk_onay'];\nconst ZORUNLU = ['sahip_adi', 'telefon', 'hayvan_adi', 'hayvan_turu', 'randevu_zamani', 'kvkk_onay'];\nconst HAYVAN_TURLERI = ['kedi', 'kopek', 'kus', 'tavsan', 'diger'];\nconst UZUNLUK = { sahip_adi: [2, 60], eposta: [0, 254], hayvan_adi: [1, 40], sebep: [0, 200] };\nconst EN_FAZLA_GUN_ILERI = 60;\nconst EN_FAZLA_GOVDE_BAYT = 4096;\nconst ISTANBUL_SN = 3 * 3600; // Türkiye 2016'dan beri sabit UTC+3\n\n// Python'un str.strip()'inin boşluk saydığı karakterler. JS'nin trim()'i farklı bir küme\n// kullanır (ör. U+FEFF'i kırpar, U+001C ve U+0085'i kırpmaz); iki taraf aynı sonucu versin diye\n// küme elle yazıldı.\nconst B = '\\\\t\\\\n\\\\v\\\\f\\\\r\\\\x1c-\\\\x1f \\\\x85\\\\xa0\\\\u1680\\\\u2000-\\\\u200a\\\\u2028\\\\u2029\\\\u202f\\\\u205f\\\\u3000';\n// Kırpılan karakterler: boşluklar + görünmez karakterler (sıfır genişlikli boşluk vb.).\n// Tek kümede kırpılır: \"\\u200b \\u200b\" gibi sırayla dizilmiş karışık bir değer de tamamen boşalır.\nconst KIRPILAN =\n  '\\u0009\\u000a\\u000b\\u000c\\u000d\\u001c\\u001d\\u001e\\u001f\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001' +\n  '\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000' +\n  '\\u200b\\u200c\\u200d\\u2060\\ufeff';\n\n// Kontrol karakterleri, satır ayırıcılar, yön değiştirme (bidi), tek kalmış vekil kodlar.\n// \"u\" bayrağı: emoji gibi geçerli vekil ÇİFTLERİ tek karakter sayılır ve reddedilmez.\nconst YASAK_KARAKTER = /[\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ud800-\\udfff]/u;\nconst TELEFON = /^\\+905[0-9]{9}$/;\nconst EPOSTA = new RegExp('^[^@' + B + ']+@[^@' + B + ']+\\\\.[^@' + B + ']+$');\nconst ZAMAN = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\\.([0-9]{1,6}))?(?:Z|([+-])([0-9]{2}):([0-9]{2}))$/;\n\nconst MESAJLAR = {\n  GECERSIZ_GOVDE: 'İstek gövdesi geçerli bir JSON nesnesi değil veya 4 KB\\'tan büyük.',\n  BILINMEYEN_ALAN: 'Sözleşmede olmayan bir alan gönderildi',\n  EKSIK_ALAN: 'Zorunlu alan eksik veya boş',\n  GECERSIZ_TIP: 'Alanın türü yanlış',\n  ALAN_COK_UZUN: 'Alan çok uzun',\n  ALAN_COK_KISA: 'Alan çok kısa',\n  GECERSIZ_KARAKTER: 'Alanda izin verilmeyen karakter var',\n  GECERSIZ_TELEFON: 'Telefon +905XXXXXXXXX biçiminde olmalı',\n  GECERSIZ_EPOSTA: 'E-posta adresi geçersiz',\n  GECERSIZ_TUR: 'Hayvan türü şunlardan biri olmalı: kedi, kopek, kus, tavsan, diger',\n  GECERSIZ_ZAMAN: 'Randevu zamanı geçersiz (ör. 2026-12-14T10:00:00+03:00)',\n  GECMIS_TARIH: 'Randevu zamanı geçmişte',\n  COK_ILERI_TARIH: 'Randevu en fazla 60 gün sonrası için alınabilir',\n  MESAI_DISI: 'Klinik Pazartesi-Cumartesi 09:00-17:30 arası randevu veriyor',\n  SLOT_DISI: 'Randevular saat başı veya buçukta başlar',\n  KVKK_ONAY_YOK: 'KVKK onayı verilmeden randevu alınamaz',\n};\n\nclass Hata extends Error {\n  constructor(kod, alan) { super(kod); this.kod = kod; this.alan = alan; }\n}\n\n// Döngüyle kırpar (regex değil): \"x\" + 100.000 boşluk + \"x\" gibi bir girdide\n// /[...]+$/ regex'i karesel zamanda çalışıp CPU'yu kilitler (ReDoS benzeri).\nfunction kirp(s) {\n  let bas = 0;\n  let son = s.length;\n  while (bas < son && KIRPILAN.includes(s[bas])) bas++;\n  while (son > bas && KIRPILAN.includes(s[son - 1])) son--;\n  return s.slice(bas, son);\n}\n\n// Python'daki len() gibi karakter (kod noktası) sayar; emoji 2 değil 1 sayılır.\nconst uzunluk = (s) => Array.from(s).length;\n\nconst al = (veri, alan) => (Object.prototype.hasOwnProperty.call(veri, alan) ? veri[alan] : null);\nconst bosMu = (d) => d === null || d === undefined || (typeof d === 'string' && kirp(d) === '');\n\nfunction utf8Bayt(s) {\n  let n = 0;\n  for (let i = 0; i < s.length; i++) {\n    const c = s.charCodeAt(i);\n    if (c < 0x80) n += 1;\n    else if (c < 0x800) n += 2;\n    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length &&\n             s.charCodeAt(i + 1) >= 0xdc00 && s.charCodeAt(i + 1) <= 0xdfff) { n += 4; i++; }\n    else n += 3;\n  }\n  return n;\n}\n\nfunction metinKontrol(veri, alan) {\n  const d = al(veri, alan);\n  if (d === null) return;\n  if (typeof d !== 'string') throw new Hata('GECERSIZ_TIP', alan);\n  if (YASAK_KARAKTER.test(d)) throw new Hata('GECERSIZ_KARAKTER', alan);\n  if (UZUNLUK[alan]) {\n    const [enAz, enCok] = UZUNLUK[alan];\n    const n = uzunluk(kirp(d));\n    if (n > enCok) throw new Hata('ALAN_COK_UZUN', alan);\n    if (n < enAz) throw new Hata('ALAN_COK_KISA', alan);\n  }\n}\n\n// Zamanı { sn: UTC saniye, us: mikrosaniye } olarak çözer. Sadece sözleşmedeki tek biçim.\nfunction zamaniCoz(s) {\n  const m = ZAMAN.exec(s);\n  if (!m) throw new Hata('GECERSIZ_ZAMAN', 'randevu_zamani');\n  const [yil, ay, gun, saat, dk, sn] = m.slice(1, 7).map(Number);\n  const us = m[7] ? Number(m[7].padEnd(6, '0')) : 0;\n  let ofsetDk = 0;\n  if (m[8]) {\n    ofsetDk = Number(m[9]) * 60 + Number(m[10]);\n    if (ofsetDk >= 24 * 60) throw new Hata('GECERSIZ_ZAMAN', 'randevu_zamani');\n    if (m[8] === '-') ofsetDk = -ofsetDk;\n  }\n  const artik = (yil % 4 === 0 && yil % 100 !== 0) || yil % 400 === 0;\n  const aydakiGun = [31, artik ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][ay - 1];\n  if (yil < 1 || ay < 1 || ay > 12 || gun < 1 || gun > aydakiGun || saat > 23 || dk > 59 || sn > 59) {\n    throw new Hata('GECERSIZ_ZAMAN', 'randevu_zamani'); // ör. 30 Şubat, 25:00\n  }\n  const t = new Date(0);\n  t.setUTCFullYear(yil, ay - 1, gun); // Date.UTC(50, ...) 1950 sanar; bu yöntem yılı aynen alır\n  t.setUTCHours(saat, dk, sn, 0);\n  return { sn: t.getTime() / 1000 - ofsetDk * 60, us };\n}\n\nconst once = (a, b) => a.sn < b.sn || (a.sn === b.sn && a.us < b.us);\n\nfunction dogrula(veri, simdi) {\n  if (veri === null || typeof veri !== 'object' || Array.isArray(veri)) throw new Hata('GECERSIZ_GOVDE');\n\n  for (const alan of Object.keys(veri)) {\n    if (!ALANLAR.includes(alan)) throw new Hata('BILINMEYEN_ALAN', alan);\n  }\n  for (const alan of ZORUNLU) {\n    if (bosMu(al(veri, alan))) throw new Hata('EKSIK_ALAN', alan);\n  }\n\n  metinKontrol(veri, 'sahip_adi');\n\n  metinKontrol(veri, 'telefon');\n  if (!TELEFON.test(veri.telefon)) throw new Hata('GECERSIZ_TELEFON', 'telefon');\n\n  metinKontrol(veri, 'eposta');\n  const eposta = al(veri, 'eposta');\n  if (!bosMu(eposta) && !EPOSTA.test(kirp(eposta))) throw new Hata('GECERSIZ_EPOSTA', 'eposta');\n\n  metinKontrol(veri, 'hayvan_adi');\n\n  metinKontrol(veri, 'hayvan_turu');\n  if (!HAYVAN_TURLERI.includes(veri.hayvan_turu)) throw new Hata('GECERSIZ_TUR', 'hayvan_turu');\n\n  metinKontrol(veri, 'sebep');\n\n  metinKontrol(veri, 'randevu_zamani');\n  const z = zamaniCoz(veri.randevu_zamani);\n  if (!once(simdi, z)) throw new Hata('GECMIS_TARIH', 'randevu_zamani');\n  if (once({ sn: simdi.sn + EN_FAZLA_GUN_ILERI * 86400, us: simdi.us }, z)) {\n    throw new Hata('COK_ILERI_TARIH', 'randevu_zamani');\n  }\n  const yerel = new Date((z.sn + ISTANBUL_SN) * 1000);\n  const gunSn = yerel.getUTCHours() * 3600 + yerel.getUTCMinutes() * 60 + yerel.getUTCSeconds();\n  // 09:00 <= saat <= 17:30 (17:30:00.000001 bile dışarıda), Pazar (0) kapalı\n  if (yerel.getUTCDay() === 0 || gunSn < 9 * 3600 || gunSn > 17.5 * 3600 || (gunSn === 17.5 * 3600 && z.us > 0)) {\n    throw new Hata('MESAI_DISI', 'randevu_zamani');\n  }\n  if ((yerel.getUTCMinutes() !== 0 && yerel.getUTCMinutes() !== 30) || yerel.getUTCSeconds() !== 0 || z.us !== 0) {\n    throw new Hata('SLOT_DISI', 'randevu_zamani');\n  }\n\n  const kvkk = veri.kvkk_onay;\n  if (typeof kvkk !== 'boolean') throw new Hata('GECERSIZ_TIP', 'kvkk_onay');\n  if (kvkk !== true) throw new Hata('KVKK_ONAY_YOK', 'kvkk_onay');\n  return yerel;\n}\n\n// Veritabanına yazılacak hali: metinler kırpılır, boş isteğe bağlı alan null olur,\n// zaman İstanbul saatiyle tek biçimde yazılır.\nfunction temizle(veri, yerel) {\n  const temiz = {};\n  for (const alan of ALANLAR) {\n    let d = al(veri, alan);\n    if (typeof d === 'string') {\n      d = kirp(d);\n      if (d === '' && !ZORUNLU.includes(alan)) d = null;\n    }\n    temiz[alan] = d;\n  }\n  const iki = (n) => String(n).padStart(2, '0');\n  temiz.randevu_zamani = String(yerel.getUTCFullYear()).padStart(4, '0') + '-' + iki(yerel.getUTCMonth() + 1) +\n    '-' + iki(yerel.getUTCDate()) + 'T' + iki(yerel.getUTCHours()) + ':' + iki(yerel.getUTCMinutes()) + ':00+03:00';\n  return temiz;\n}\n\n// ---- n8n'in çalıştırdığı kısım ----\nconst govde = $json.body;\nconst ms = Date.now();\nconst simdi = { sn: Math.floor(ms / 1000), us: (ms % 1000) * 1000 };\ntry {\n  // Boyut: 4 KB sınırı. Content-Length başlığına tek başına güvenilmez: n8n gzip'li gövdeyi\n  // açar ama başlık sıkıştırılmış boyutu gösterir (154 baytlık istek 100 KB metne açılabilir).\n  // Bu yüzden çözülmüş gövdenin boyutu da ölçülür; büyük olan kullanılır.\n  const baslikBoyu = Number(($json.headers || {})['content-length']) || 0;\n  let govdeBoyu;\n  try {\n    govdeBoyu = utf8Bayt(JSON.stringify(govde) || '');\n  } catch (e) {\n    throw new Hata('GECERSIZ_GOVDE'); // ör. aşırı iç içe gövde\n  }\n  if (Math.max(baslikBoyu, govdeBoyu) > EN_FAZLA_GOVDE_BAYT) throw new Hata('GECERSIZ_GOVDE');\n\n  const yerel = dogrula(govde, simdi);\n  return { json: { gecerli: true, veri: temizle(govde, yerel) } };\n} catch (e) {\n  if (!(e instanceof Hata)) throw e; // beklenmeyen hata: n8n 500 döner, ayrıntı dışarı çıkmaz\n  // Bilinmeyen alanın adı istemciden gelir (uzun/zararlı metin olabilir): yanıta yazılmaz.\n  const mesaj = MESAJLAR[e.kod] + (e.alan && e.kod !== 'BILINMEYEN_ALAN' ? ` (${e.alan})` : '');\n  return { json: { gecerli: false, durum: 400, hata: e.kod, mesaj } };\n}\n"
+      }
+    },
+    {
+      "name": "Gecerli mi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "k1",
+              "leftValue": "={{ $json.gecerli }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "400 Hatali Istek",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ hata: $json.hata, mesaj: $json.mesaj }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "name": "Randevu Kaydet",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        720,
+        -100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Sorgu metni sabit; değerler $1..$8 yer tutucularına node tarafından (pg-promise) kaçışlanarak\n-- yerleştirilir. Kullanıcı verisi SQL komutu olarak çalışamaz (SQL injection yok).\n-- ON CONFLICT DO NOTHING: slot doluysa hata yerine 0 satır döner, sonraki If 409 verir.\n-- Böylece Postgres hata metni (telefon dahil satırın tamamını içerir) hiçbir yere taşınmaz.\nINSERT INTO klinik.randevular\n  (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, sebep, randevu_zamani, kvkk_onay)\nVALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8)\nON CONFLICT DO NOTHING\nRETURNING takip_kodu;",
+        "options": {
+          "queryReplacement": "={{ [ $json.veri.sahip_adi, $json.veri.telefon, $json.veri.eposta, $json.veri.hayvan_adi, $json.veri.hayvan_turu, $json.veri.sebep, $json.veri.randevu_zamani, $json.veri.kvkk_onay ] }}"
+        }
+      }
+    },
+    {
+      "name": "Kaydedildi mi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        960,
+        -200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "k1",
+              "leftValue": "={{ $json.takip_kodu }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "201 Olusturuldu",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1200,
+        -300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ takip_kodu: $json.takip_kodu, randevu_zamani: $('Dogrula').item.json.veri.randevu_zamani }) }}",
+        "options": {
+          "responseCode": 201
+        }
+      }
+    },
+    {
+      "name": "Slot Dolu mu?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1200,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "k1",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "409 Slot Dolu",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1440,
+        -200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ hata: 'SLOT_DOLU', mesaj: 'Bu saatte başka bir randevu var, lütfen başka bir saat seçin.' }) }}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    },
+    {
+      "name": "500 Sunucu Hatasi",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        960,
+        100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ hata: 'SUNUCU_HATASI', mesaj: 'Randevu şu an kaydedilemedi, lütfen daha sonra tekrar deneyin.' }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Dogrula",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dogrula": {
+      "main": [
+        [
+          {
+            "node": "Gecerli mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gecerli mi?": {
+      "main": [
+        [
+          {
+            "node": "Randevu Kaydet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "400 Hatali Istek",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Randevu Kaydet": {
+      "main": [
+        [
+          {
+            "node": "Kaydedildi mi?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "500 Sunucu Hatasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kaydedildi mi?": {
+      "main": [
+        [
+          {
+            "node": "201 Olusturuldu",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slot Dolu mu?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot Dolu mu?": {
+      "main": [
+        [
+          {
+            "node": "409 Slot Dolu",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "500 Sunucu Hatasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Istanbul",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "executionTimeout": 30
+  }
+}

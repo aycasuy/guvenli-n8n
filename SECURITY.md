@@ -97,7 +97,7 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 - **Tahmin edilemez takip kodu (UUID):** Dışarıya sıralı `id` değil `takip_kodu` gösterilir. Böylece numarayı bir artırarak başkasının randevusuna ulaşmak (IDOR) zorlaşır.
 - **Bağlantı sınırı:** `klinik_app` en fazla 10 bağlantı açabilir. Bu sunucu tarafında zorlanır.
 - **Sorgu süresi sınırı:** `statement_timeout=5s` sadece akışlardaki **kazara** takılan sorgulara karşıdır, **güvenlik sınırı değildir**. Postgres'te her rol kendi oturum ayarını değiştirebilir; SQL injection yapabilen bir saldırgan `SET statement_timeout = 0` diyebilir.
-- ⚠️ **Hata mesajları kişisel veri içerir:** Postgres kısıt hataları satırın tamamını (telefon dahil) `DETAIL` alanında döner. Akış bu hataları kullanıcıya **aynen dönmemeli**; sade bir mesaja çevirmeli (Akış 1'de uygulanacak).
+- **Hata mesajları kişisel veri içerir:** Postgres kısıt hataları satırın tamamını (telefon dahil) `DETAIL` alanında döner. Akış 1 bu metni hiçbir yere taşımaz (aşağıya bak).
 
 **Kalan riskler (bilerek kabul edilen):**
 - **Kendi şifresini değiştirme:** `klinik_app` kendi şifresini değiştirebilir (Postgres'te her rol yapabilir). SQL injection ile n8n'in bağlantısı kilitlenebilir; bu bir hizmet kesintisi riskidir. Asıl savunma, akışlarda SQL injection olmamasıdır (parametreli sorgular, Hafta 2 akışları).
@@ -118,6 +118,40 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 
 Tablo kuralları (çift randevu, Pazar, mesai dışı, slot dışı, telefon, KVKK) `tools/tests/test_entegrasyon_db.py` ile gerçek veritabanına karşı test edilir. Bu testler Python kurallarının kabul ettiği her verinin veritabanından da geçtiğini doğrular.
 
+### Akış 1: randevu webhook'u (Hafta 2)
+Akış: [`n8n/akis1_randevu.json`](n8n/akis1_randevu.json) (`n8n/akis1_olustur.py` ile üretilir). Doğrulama kodu: [`n8n/akis1_dogrulama.js`](n8n/akis1_dogrulama.js). Sözleşme: [`docs/randevu-api.md`](docs/randevu-api.md).
+
+```
+Webhook (X-Api-Key) → Dogrula (Code) → Gecerli mi? ─hayır→ 400 {hata, mesaj}
+                                            └─evet→ Randevu Kaydet (Postgres, klinik_app)
+                                                      ├─ satır döndü → 201 {takip_kodu}
+                                                      ├─ 0 satır (ON CONFLICT) → 409 SLOT_DOLU
+                                                      └─ DB hatası ya da başka her durum → 500 SUNUCU_HATASI (ayrıntısız)
+```
+
+- **Kimlik doğrulama:** Header Auth (`X-Api-Key`). Credential'ın "Allowed HTTP Request Domains" ayarı **None**: anahtar bir HTTP Request node'uyla dışarı gönderilemez.
+- **SQL injection yok:** Sorgu metni sabit. Değerler `$1..$8` yer tutucularına Postgres node'u tarafından (pg-promise kütüphanesi) kaçışlanarak yerleştirilir; gerçek "bind parameter" değil, ama kullanıcı verisi komut olarak çalışamaz. Node v2.9'da her ifade tek değerdir, metindeki virgüller değerleri bölmez.
+- **DB hata metni sızmaz:** Çift randevu `ON CONFLICT DO NOTHING` ile hata değil 0 satır olur. Diğer DB hataları node'un hata çıkışından sabit bir 500 mesajına gider.
+- **Hata mesajı istemcinin gönderdiği değeri yansıtmaz;** bilinmeyen alanın adı bile yazılmaz.
+- **DoS:** 4 KB sınırı gzip ile açılmış gövdeye de uygulanır (`Content-Length`'e tek başına güvenilmez). Metin kırpma regex yerine döngüyle yapılır: regex'li sürüm 154 baytlık gzip'li bir istekte 16 saniye CPU harcıyordu (bağımsız gözden geçirmede bulundu). Akış zaman aşımı 30 sn.
+- **Kişisel veri ve anahtar kayıtlarda:** Başarılı çalıştırmalar kaydedilmez (`saveDataSuccessExecution: none`), manuel çalıştırmalar da. (Bu ayardan önce kaydedilmiş iki manuel deneme çalıştırmasında anahtar vardı; silindi.)
+
+**Doğrulama (2026-12-07, yayındaki akışa karşı):**
+
+| Test | Beklenen | Sonuç |
+|---|---|---|
+| `tools/fake_data.py gonder`: 50 geçerli, 40 hatalı (her hata kodu), 3 çift randevu | 201 / 400 + doğru kod / 409 | ✅ 93/93 |
+| Anahtar yok / yanlış anahtar | 403 | ✅ |
+| Bozuk JSON / GET isteği | 422 / 404 (n8n) | ✅ |
+| 459 baytlık gzip → 300 KB gövde | 400 `GECERSIZ_GOVDE`, < 0,1 sn | ✅ |
+| Adda `x'); DROP TABLE klinik.randevular;--`, sebepte virgüller | düz metin olarak kaydedilir | ✅ |
+| DB hatası (`klinik_app`'in INSERT yetkisi geçici olarak alındı) | 500 `SUNUCU_HATASI`; telefon ve Postgres metni yanıtta yok | ✅ |
+| JS doğrulaması = Python kuralları (`test_n8n_dogrulama.py`, ~8.000 girdi) | aynı sonuç | ✅ (koda bilerek konan 19 hatanın 19'u yakalandı) |
+
+**Kalan riskler:**
+- **Kaydedilmeyen çalıştırmalar kısa süre durur:** n8n başarılı çalıştırmayı "silindi" diye işaretler, veriyi (telefon, e-posta ve `x-api-key` başlığı dahil) silme turunda siler. Tur varsayılan 15 dakikada birdi; `EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL=1` ile 1 dakikaya indirildi. Ölçüldü (2026-12-07): istekten sonra 59 saniyede veritabanında veri kalmadı. Hatalı çalıştırmalar hata ayıklama için tutulur (`EXECUTIONS_DATA_MAX_AGE=168`, 14 gün yerine 7 gün); veritabanına erişen biri bunları görebilir.
+- **İki kopya kural:** Kurallar hem JS'de hem Python'da var. Farklılaşmayı differential test yakalar, ama ikisi aynı hatayı yaparsa yakalamaz (bu yüzden sözleşme seviyesinde ayrıca testler var).
+
 ### Hesap
 - Tek kullanıcı (owner), güçlü ve benzersiz bir şifreyle.
 - **2FA (TOTP) etkin:** Settings > Personal > Two-factor authentication. Community Edition 3.4.4'te mevcut olduğu doğrulandı (2026-12-06): çıkış yapıp tekrar girişte şifreden sonra doğrulama kodu soruluyor.
@@ -127,7 +161,6 @@ Tablo kuralları (çift randevu, Pazar, mesai dışı, slot dışı, telefon, KV
 ## Bilinen sınırlar / sonraki adımlar
 - **HTTP (TLS yok):** Sadece localhost'ta kabul edilebilir. Dışarı açılırsa reverse proxy (Caddy/Traefik) ile HTTPS zorunlu.
 - **Task runner "internal" modunda:** Dokümana göre bu mod kullanımdan kaldırılacak. Daha güçlü izolasyon için ayrı `n8nio/runners` konteyneriyle "external" moda geçmek ileriki bir adım.
-- **Webhook kimlik doğrulama** Hafta 2'de akış tasarımıyla birlikte eklenecek.
 - **Yedekleme** (pg_dump + şifreleme anahtarı) henüz yok.
 - **`.env` kısa süre OneDrive'da kaldı:** Proje ilk gün OneDrive'a senkronize olan bir klasördeydi. Bu yüzden `.env` birkaç saat boyunca Microsoft bulutuna kopyalanmış olabilir. Proje 2026-12-06'da senkronize olmayan `C:\projeler\` klasörüne taşındı. Kalan risk düşük (hesap 2FA'lı, servis sadece localhost'ta). Sırların yenilenmesi (rotation) ertelendi: `N8N_ENCRYPTION_KEY`'i değiştirmek, owner hesabındaki şifreli 2FA sırrını da okunamaz hale getirir.
 - Bu tablo GitHub advisory listesinin yalnızca ilk sayfasına ve NVD kayıtlarına dayanıyor. Eksiksiz bir CVE envanteri değildir.

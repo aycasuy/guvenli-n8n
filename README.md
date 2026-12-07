@@ -11,7 +11,7 @@ otomasyonu ve bir **AI mesaj asistanı** çalışacak. Asistana prompt injection
 | Hafta | Konu | Durum |
 |---|---|---|
 | 1 | Sertleştirilmiş n8n + Postgres kurulumu, SECURITY.md, Gitleaks (yerel + CI) | ✅ Tamamlandı |
-| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | 🔄 Devam ediyor: randevu tablosu, en az yetkili DB rolü, webhook sözleşmesi, Python sahte veri üretici + ~450 test hazır |
+| 2 | Randevu otomasyonu (kimlik doğrulamalı webhook, doğrulama, hatırlatma) + Python sahte veri üretici | 🔄 Devam ediyor: randevu webhook'u (Akış 1) çalışıyor ve 93/93 test vakasını geçiyor; en az yetkili DB rolü, Python sahte veri üretici + ~480 test hazır. Sırada: hatırlatma akışı ve form |
 | 3 | n8n AI Agent: mesaj asistanı (aciliyet sınıflandırma, en az yetkili araçlar, loglama) | ⏳ |
 | 4 | Saldırı testi: AI agent'a prompt injection, OWASP ZAP, Juice Shop'ta 5 güvenlik aracının karşılaştırması | ⏳ |
 | 5 | Sunum: mimari diyagram, ekran görüntüleri, sonuç tabloları | ⏳ |
@@ -37,6 +37,11 @@ powershell -ExecutionPolicy Bypass -File scripts\db-migrate.ps1  # randevu tablo
 ```
 
 Ardından http://localhost:5678 adresini aç ve sahip (owner) hesabını güçlü bir şifreyle oluştur. Sonra Settings > Personal'dan 2FA'yı aç.
+
+Randevu akışı (Akış 1):
+1. n8n'de iki credential oluştur: **Header Auth** (Name `X-Api-Key`, Value `.env`'deki `RANDEVU_WEBHOOK_TOKEN`, Allowed domains: None) ve **Postgres** (Host `postgres`, Database `n8n`, User `klinik_app`, şifre `.env`'deki `KLINIK_DB_PASSWORD`).
+2. Yeni workflow → sağ üst menü → **Import from File** → `n8n/akis1_randevu.json`. Webhook ve Postgres node'larında kendi credential'larını seç, sonra **Publish**.
+3. Test: önce `$env:RANDEVU_WEBHOOK_TOKEN` değişkenine `.env`'deki değeri koy, sonra `python tools\fake_data.py uret` ve `python tools\fake_data.py gonder --url http://127.0.0.1:5678/webhook/randevu` (bkz. [tools/README.md](tools/README.md)).
 
 > Not: `docker-compose.yml` proje adını sabit tutar (`name: n8n_proje`). Aynı bilgisayarda iki ayrı klonu aynı anda çalıştırmayın: ikisi de aynı veritabanı volume'unu kullanır.
 
@@ -67,6 +72,7 @@ init-data.sh         Postgres'te yetkisiz uygulama kullanıcısı (n8n'in kendis
 db/                  randevu şeması (SQL); scripts\db-migrate.ps1 ile uygulanır
 scripts/             .env üretici, DB migration + otomatik yetki testleri, yerel Gitleaks taraması
 docs/randevu-api.md  randevu webhook sözleşmesi (alanlar, kurallar, hata kodları)
+n8n/                 Akış 1 tanımı (JSON) ve doğrulama kodu; JSON, akis1_olustur.py ile üretilir
 tools/               Python: sözleşme kuralları, sahte veri üretici, pytest testleri (bkz. tools/README.md)
 SECURITY.md          tehdit modeli, CVE tablosu, doğrulama
 ```
