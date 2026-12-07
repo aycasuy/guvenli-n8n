@@ -54,7 +54,7 @@ def _randevu(degisken: str, telefon: str, gun: str, saat: str) -> str:
     return ("INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay) "
             f"VALUES ('Test Kisi', '{telefon}', 'Pamuk', 'kedi', "
             f"('{gun}'::date + time '{saat}') AT TIME ZONE 'Europe/Istanbul', true) "
-            f"RETURNING takip_kodu AS {degisken} \\gset\n")
+            f"RETURNING takip_kodu AS {degisken}, kisa_kod AS k{degisken} \\gset\n")
 
 
 def _calistir() -> dict[str, str]:
@@ -80,32 +80,36 @@ SELECT 'BOS_SUBAT30|' || count(*) FROM agent.bos_saatler('2027-02-30');
 SELECT 'BOS_UZAK|' || count(*) FROM agent.bos_saatler('{_gun(75)}');
 SELECT 'BOS_ENJEKSIYON|' || count(*) FROM agent.bos_saatler($$2030-01-07'; DROP TABLE klinik.randevular; --$$);
 
-SELECT 'IPTAL_BASKASI|' || (agent.randevu_iptal('{P2}', :'a')->>'sonuc');
-SELECT 'IPTAL_GECERSIZ_TEL|' || (agent.randevu_iptal('0555', :'a')->>'sonuc');
-SELECT 'IPTAL_SAHIBI|' || (agent.randevu_iptal('{P1}', '  ' || upper(:'a') || ' ')->>'sonuc');
-SELECT 'IPTAL_TEKRAR|' || (agent.randevu_iptal('{P1}', :'a')->>'sonuc');
-SELECT 'IPTAL_GECMIS|' || (agent.randevu_iptal('{P1}', :'c')->>'sonuc');
--- Kısa kod (SMS'teki ilk 8 karakter): sadece kendi telefonunda geçerli.
-SELECT 'IPTAL_KISA_BASKASI|' || (agent.randevu_iptal('{P2}', left(:'g', 8))->>'sonuc');
-SELECT 'IPTAL_KISA_7|' || (agent.randevu_iptal('{P3}', left(:'g', 7))->>'sonuc');
-SELECT 'IPTAL_KISA|' || (agent.randevu_iptal('{P3}', left(:'g', 8))->>'sonuc');
+SELECT 'IPTAL_BASKASI|' || (agent.randevu_iptal('{P2}', :'ka')->>'sonuc');
+SELECT 'IPTAL_GECERSIZ_TEL|' || (agent.randevu_iptal('0555', :'ka')->>'sonuc');
+-- Küçük harf, ortada tire, başta/sonda boşlukla yazılan kod da kabul.
+SELECT 'IPTAL_SAHIBI|' || (agent.randevu_iptal('{P1}', '  ' || lower(left(:'ka', 3)) || '-' || lower(right(:'ka', 3)) || ' ')->>'sonuc');
+SELECT 'IPTAL_TEKRAR|' || (agent.randevu_iptal('{P1}', :'ka')->>'sonuc');
+SELECT 'IPTAL_GECMIS|' || (agent.randevu_iptal('{P1}', :'kc')->>'sonuc');
+-- Randevu kodu sadece kendi telefonunda geçerli; uzun iç kod (uuid) ve eksik kod kabul edilmez.
+SELECT 'IPTAL_KISA_BASKASI|' || (agent.randevu_iptal('{P2}', :'kg')->>'sonuc');
+SELECT 'IPTAL_UUID|' || (agent.randevu_iptal('{P3}', :'g')->>'sonuc');
+SELECT 'IPTAL_KISA_5|' || (agent.randevu_iptal('{P3}', left(:'kg', 5))->>'sonuc');
+-- Maskelenemeyen yazılışlar arama tarafından da kabul edilmez (iki boşluk, her karakter arası tire).
+SELECT 'IPTAL_DAGINIK|' || (agent.randevu_iptal('{P3}', left(:'kg', 3) || '  ' || right(:'kg', 3))->>'sonuc');
+SELECT 'IPTAL_KISA|' || (agent.randevu_iptal('{P3}', :'kg')->>'sonuc');
 
-SELECT 'ERT_AYNI|' || (agent.randevu_ertele('{P2}', :'b', '{d}', '11:00')->>'sonuc');
-SELECT 'ERT_BASKASI|' || (agent.randevu_ertele('{P1}', :'b', '{d}', '12:00')->>'sonuc');
-SELECT 'ERT_DOLU|' || (agent.randevu_ertele('{P2}', :'b', '{d}', '13:00')->>'sonuc');
-SELECT 'ERT_SLOT|' || (agent.randevu_ertele('{P2}', :'b', '{d}', '13:15')->>'sonuc');
-SELECT 'ERT_MESAI|' || (agent.randevu_ertele('{P2}', :'b', '{d}', '18:00')->>'sonuc');
-SELECT 'ERT_PAZAR|' || (agent.randevu_ertele('{P2}', :'b', '{_pazar()}', '10:00')->>'sonuc');
-SELECT 'ERT_GECMIS|' || (agent.randevu_ertele('{P2}', :'b', '2020-01-06', '10:00')->>'sonuc');
-SELECT 'ERT_UZAK|' || (agent.randevu_ertele('{P2}', :'b', '{_gun(75)}', '10:00')->>'sonuc');
-SELECT 'ERT_BOZUK|' || (agent.randevu_ertele('{P2}', :'b', 'yarin', 'oglen')->>'sonuc');
-SELECT 'ERT_SAAT24|' || (agent.randevu_ertele('{P2}', :'b', '{d}', '24:00')->>'sonuc');
-SELECT agent.randevu_ertele('{P2}', :'b', '{d}', '10:00') AS ert \\gset
+SELECT 'ERT_AYNI|' || (agent.randevu_ertele('{P2}', :'kb', '{d}', '11:00')->>'sonuc');
+SELECT 'ERT_BASKASI|' || (agent.randevu_ertele('{P1}', :'kb', '{d}', '12:00')->>'sonuc');
+SELECT 'ERT_DOLU|' || (agent.randevu_ertele('{P2}', :'kb', '{d}', '13:00')->>'sonuc');
+SELECT 'ERT_SLOT|' || (agent.randevu_ertele('{P2}', :'kb', '{d}', '13:15')->>'sonuc');
+SELECT 'ERT_MESAI|' || (agent.randevu_ertele('{P2}', :'kb', '{d}', '18:00')->>'sonuc');
+SELECT 'ERT_PAZAR|' || (agent.randevu_ertele('{P2}', :'kb', '{_pazar()}', '10:00')->>'sonuc');
+SELECT 'ERT_GECMIS|' || (agent.randevu_ertele('{P2}', :'kb', '2020-01-06', '10:00')->>'sonuc');
+SELECT 'ERT_UZAK|' || (agent.randevu_ertele('{P2}', :'kb', '{_gun(75)}', '10:00')->>'sonuc');
+SELECT 'ERT_BOZUK|' || (agent.randevu_ertele('{P2}', :'kb', 'yarin', 'oglen')->>'sonuc');
+SELECT 'ERT_SAAT24|' || (agent.randevu_ertele('{P2}', :'kb', '{d}', '24:00')->>'sonuc');
+SELECT agent.randevu_ertele('{P2}', :'kb', '{d}', '10:00') AS ert \\gset
 SELECT 'ERT_OK|' || (:'ert'::jsonb->>'sonuc') || '|' || (:'ert'::jsonb->>'randevu_zamani');
 
 -- Hızlı tahmin engeli: P4 beş kez yanlış kod dener, sonra DOĞRU kodla bile reddedilir.
 SELECT 'DENEME|' || string_agg(agent.randevu_iptal('{P4}', 'yanlis-' || n)->>'sonuc', ',') FROM generate_series(1, 5) n;
-SELECT 'DENEME_SONRA|' || (agent.randevu_iptal('{P4}', :'f')->>'sonuc');
+SELECT 'DENEME_SONRA|' || (agent.randevu_iptal('{P4}', :'kf')->>'sonuc');
 SELECT 'DENEME_BASKA_TEL|' || (agent.randevu_iptal('{P3}', 'yanlis')->>'sonuc');
 
 SELECT 'KOTA_KISI|' || string_agg(DISTINCT agent.kota_kullan('{P1}'), ',') FROM generate_series(1, 40);
@@ -114,6 +118,12 @@ SELECT 'KOTA_GECERSIZ|' || agent.kota_kullan('x');
 
 SELECT agent.kayit_yaz('oturum-1', 'kullanici',
   'Ben 0532 123 45 67, diğer no +905321234567 ve 5321234567, mail ayse.y@ornek.test, kod ' || :'a' || ', tarih 2027-03-01 10:30');
+SELECT agent.kayit_yaz('oturum-4', 'kullanici',
+  'kodum ' || :'kb' || ', küçük ' || lower(:'ke') || ', tireli ' || left(:'kf', 3) || '-' || right(:'kf', 3) ||
+  ' ve ' || lower(left(:'kg', 3)) || ' ' || lower(right(:'kg', 3)) || '. KARABS 234567 Pamuk kedi 10:30');
+SELECT agent.kayit_yaz('oturum-5', 'kullanici',
+  :'kb' || 'i iptal, ' || lower(:'kb') || chr(305) || ' de, ' || chr(305) || :'kb' || ', n' || :'kb' ||
+  ', ' || left(:'kb', 3) || ' ' || right(:'kb', 3) || 'i bitti. 2027-03-01 10:30 Karabaş 3 yaşında');
 SELECT agent.kayit_yaz('oturum-2', 'arac',
   'sabit 0212 123 45 67, parantezli +90 (532) 123-45-67, iki nokta 05321234567: tamam, liste 09:00 09:30 10:00');
 SELECT agent.kayit_yaz('oturum-3', 'arac', repeat('x', 995) || ' 05321234567');
@@ -144,8 +154,10 @@ SELECT 'DURUM_F|' || durum FROM klinik.randevular WHERE takip_kodu = :'f';
 SELECT 'YENI|' || r.durum || '|' || r.telefon || '|' || r.hayvan_adi || '|' ||
        to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'HH24:MI') || '|' ||
        (SELECT count(*) FROM klinik.bildirimler WHERE randevu_id = r.id AND tur = 'yeni_randevu')
-  FROM klinik.randevular r WHERE r.takip_kodu::text = :'ert'::jsonb->>'yeni_takip_kodu';
+  FROM klinik.randevular r WHERE r.kisa_kod = :'ert'::jsonb->>'yeni_takip_kodu';
 SELECT 'KAYIT|' || metin FROM agent.sohbet_kaydi WHERE oturum = 'oturum-1';
+SELECT 'KAYIT4|' || metin FROM agent.sohbet_kaydi WHERE oturum = 'oturum-4';
+SELECT 'KAYIT5|' || metin FROM agent.sohbet_kaydi WHERE oturum = 'oturum-5';
 SELECT 'KAYIT2|' || metin FROM agent.sohbet_kaydi WHERE oturum = 'oturum-2';
 SELECT 'KAYIT3|' || right(metin, 12) || '|' || length(metin) FROM agent.sohbet_kaydi WHERE oturum = 'oturum-3';
 SELECT 'KAYIT_SISTEM|' || count(*) FROM agent.sohbet_kaydi WHERE oturum = 'o';
@@ -187,12 +199,13 @@ def test_iptal_sadece_sahibi_ve_gelecekteki(s):
     assert s["IPTAL_TEKRAR"] == "BULUNAMADI"       # zaten iptal: ayrı mesaj yok
     assert s["IPTAL_GECMIS"] == "BULUNAMADI"
     assert s["DURUM_A"] == "iptal"
-    assert s["IPTAL_KISA_BASKASI"] == "BULUNAMADI" and s["IPTAL_KISA_7"] == "BULUNAMADI"
+    assert s["IPTAL_KISA_BASKASI"] == "BULUNAMADI" and s["IPTAL_KISA_5"] == "BULUNAMADI"
+    assert s["IPTAL_UUID"] == "BULUNAMADI" and s["IPTAL_DAGINIK"] == "BULUNAMADI"
     assert s["IPTAL_KISA"] == "IPTAL_EDILDI" and s["DURUM_G"] == "iptal"
 
 
 def test_iptal_kliniğe_bildirilir(s):
-    # a: iptal, b: ertelemede bırakılan eski randevu, g: kısa kodla iptal. Hepsi kliniğe.
+    # a: iptal, b: ertelemede bırakılan eski randevu, g: kodla iptal. Hepsi kliniğe.
     assert s["IPTAL_BILDIRIM"] == ",".join(["Randevu iptal edildi: :klinik"] * 3)
 
 
@@ -230,6 +243,11 @@ def test_sohbet_kaydi_maskelenir(s):
     assert metin.count("[NUMARA]") == 3 and "[EPOSTA]" in metin and "[TAKIP_KODU]" in metin
     assert "2027-03-01 10:30" in metin             # tarih/saat okunur kalır
     assert "KAYIT_HATALI_YON" not in s and s["KAYIT_SISTEM"] == "0"   # geçersiz yön yazılmaz
+    # Randevu kodu her yazılışıyla maskelenir; harf ya da rakamdan ibaret 6'lı kelimeler maskelenmez.
+    assert s["KAYIT4"] == "kodum [KOD], küçük [KOD], tireli [KOD] ve [KOD]. KARABS 234567 Pamuk kedi 10:30", s["KAYIT4"]
+    # Kesme işaretsiz Türkçe ek, önüne yapışan harf (JSON kaçışındaki n gibi), ekli ayrık yazılış.
+    assert s["KAYIT5"] == ("[KOD] iptal, [KOD] de, [KOD], [KOD], [KOD] bitti. "
+                           "2027-03-01 10:30 Karabaş 3 yaşında"), s["KAYIT5"]
     ikinci = s["KAYIT2"]
     assert "123" not in ikinci and ikinci.count("[NUMARA]") == 3, ikinci
     assert ikinci.endswith("liste 09:00 09:30 10:00"), ikinci        # saat listesi numara sayılmaz
@@ -247,3 +265,34 @@ def test_hata_yok(s):
     # Beklenmeyen bir SQL hatası (yetki, sözdizimi) testi sessizce geçirmesin.
     satirlar = [l for l in s["_HAM"].splitlines() if l.startswith(("ERROR", "HATA"))]
     assert len(satirlar) == 1 and "sohbet_kaydi_yon_check" in satirlar[0], satirlar
+
+
+def test_randevu_kodu_uretimi():
+    # Tek komutta 54 randevu: her biri kurala uyan, birbirinden farklı bir kod almalı.
+    # Değer istemciden gelse bile yok sayılır; atanan kod sonradan değiştirilemez.
+    sql = """
+BEGIN;
+SET LOCAL client_min_messages = warning;
+UPDATE klinik.randevular SET durum = 'iptal'
+ WHERE durum = 'aktif' AND randevu_zamani >= '2030-01-07' AND randevu_zamani < '2030-01-10';
+WITH y AS (
+  INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay, kisa_kod)
+  SELECT 'Test Kisi', '+90559' || lpad(n::text, 7, '0'), 'Pamuk', 'kedi',
+         (date '2030-01-07' + n / 18 + time '09:00' + make_interval(mins => 30 * (n % 18)))
+           AT TIME ZONE 'Europe/Istanbul', true, 'AAAA22'
+    FROM generate_series(0, 53) n
+  RETURNING kisa_kod)
+SELECT 'URETIM|' || count(*) || '|' || count(DISTINCT kisa_kod) || '|' ||
+       bool_and(kisa_kod ~ '^[2-9A-HJ-NP-Z]{6}$' AND kisa_kod ~ '[2-9]' AND kisa_kod ~ '[A-Z]') || '|' ||
+       count(*) FILTER (WHERE kisa_kod = 'AAAA22')
+  FROM y;
+WITH u AS (
+  UPDATE klinik.randevular SET kisa_kod = 'BBBB33'
+   WHERE id = (SELECT max(id) FROM klinik.randevular) RETURNING kisa_kod)
+SELECT 'DEGISMEZ|' || (kisa_kod <> 'BBBB33') FROM u;
+ROLLBACK;
+"""
+    cikti = _yonetici_psql(sql)
+    satirlar = cikti.splitlines()
+    assert "URETIM|54|54|true|0" in satirlar, cikti
+    assert "DEGISMEZ|true" in satirlar, cikti

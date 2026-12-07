@@ -35,6 +35,35 @@ function Invoke-Psql([string]$sql, [string]$user, [string]$password, [string]$db
     }
 }
 
+# Metni docker'ın stdin'ine UTF-8 BAYT olarak yazar. PowerShell'in "$metin | program" borusu
+# metni kendi kodlamasına çevirir ve bazı oturumlarda $OutputEncoding'e rağmen Türkçe
+# karakterleri "?" yapıyor ("Hatırlatma" -> "Hat?rlatma": SMS metni bozuk gidiyordu).
+# Boruyu atlayıp baytları doğrudan yazmak her oturumda aynı sonucu verir.
+# Komut sabit: kullanıcı/veritabanı adı konteynerin kendi ortamından gelir, komut satırına
+# dışarıdan değer girmez. Döner: psql'in çıkış kodu.
+function Send-AdminSql([string]$metin) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = 'docker'
+    $psi.Arguments = 'compose exec -T postgres sh -c "psql -q -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""'
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.WorkingDirectory = $root
+    $p = [System.Diagnostics.Process]::Start($psi)
+    try {
+        $bayt = (New-Object System.Text.UTF8Encoding $false).GetBytes($metin)
+        try {
+            $p.StandardInput.BaseStream.Write($bayt, 0, $bayt.Length)
+            $p.StandardInput.Close()
+        } catch [System.IO.IOException] {
+            # psql ilk hatada çıktıysa (ON_ERROR_STOP) boru kapanır; sonucu çıkış kodundan oku.
+        }
+        $p.WaitForExit()
+        return $p.ExitCode
+    } finally {
+        $p.Dispose()
+    }
+}
+
 # Yetki denemeleri: her biri kendi savepoint'inde, tamamı BEGIN ... ROLLBACK içinde.
 # Döner: beklenenden farklı sonuç sayısı.
 function Test-Yetkiler($denemeler, [string]$user, [string]$password, [string]$db) {
@@ -114,9 +143,13 @@ try {
         # PowerShell'de hata sanılmasın.
         $sql = "SET client_min_messages = warning;`n\set klinik_pass '$pass'`n\set agent_pass '$agentPass'`n" +
                [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
-        $sql | docker compose exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-        if ($LASTEXITCODE -ne 0) { throw "$($f.Name) basarisiz" }
+        if ((Send-AdminSql $sql) -ne 0) { throw "$($f.Name) basarisiz" }
     }
+    # Türkçe karakterler veritabanına doğru ulaştı mı? (chr(305) = ı; sorgu kendisi ASCII)
+    $kontrol = "DO `$`$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'bildirim_hazirla' " +
+               "AND prosrc LIKE '%Hat' || chr(305) || 'rlatma%') THEN RAISE EXCEPTION 'Turkce karakterler bozuk yazildi'; " +
+               "END IF; END `$`$;"
+    if ((Send-AdminSql $kontrol) -ne 0) { throw "Kodlama kontrolu basarisiz" }
 
     Write-Host "== En az yetki testi (klinik_app olarak, hepsi geri alinir) =="
     # Her deneme kendi savepoint'inde; sonucu psql'in :ERROR değişkeninden okunur.
@@ -138,6 +171,8 @@ try {
         'agent kayit temizligi (Akis 2)'       = @('IZIN', 'SELECT agent.temizle();')
         'INSERT ile durum belirleme'           = @('RED',  "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay, durum) VALUES ('Test Kisi', '+905321234501', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 10 hours') AT TIME ZONE 'Europe/Istanbul', true, 'iptal');")
         'INSERT ile takip_kodu belirleme'      = @('RED',  "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay, takip_kodu) VALUES ('Test Kisi', '+905321234502', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 10 hours') AT TIME ZONE 'Europe/Istanbul', true, gen_random_uuid());")
+        'INSERT ile kisa_kod belirleme'        = @('RED',  "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay, kisa_kod) VALUES ('Test Kisi', '+905321234510', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 9 hours') AT TIME ZONE 'Europe/Istanbul', true, 'AAAA22');")
+        'randevu kodunu degistirme'            = @('RED',  "UPDATE klinik.randevular SET kisa_kod = 'AAAA22' WHERE false;")
         'randevu okuma'                        = @('IZIN', 'SELECT count(*) FROM klinik.randevular;')
         'sozlesme alanlariyla randevu ekleme'  = @('IZIN', "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay) VALUES ('Test Kisi', '+905321234503', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 10 hours 30 minutes') AT TIME ZONE 'Europe/Istanbul', true);")
         'randevu iptal etme (durum)'           = @('IZIN', "UPDATE klinik.randevular SET durum = 'iptal' WHERE false;")

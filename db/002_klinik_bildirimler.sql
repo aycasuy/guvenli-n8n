@@ -10,8 +10,8 @@
 --    müşterilere SMS gönderecek: klinik_app serbest metin yazabilseydi, bu rolle SQL
 --    çalıştırabilen biri (ör. kandırılmış bir AI agent aracı) herkese "ödeme için şu
 --    linke tıklayın" SMS'i attırabilirdi (bağımsız gözden geçirmede bulundu).
---  * Mesajda minimum kişisel veri. Kliniğe giden: zaman, hayvan adı/türü, takip kodunun başı.
---    Müşteriye giden hatırlatma: sadece zaman ve takip kodunun başı. Sahibin adı ve telefonu YOK.
+--  * Mesajda minimum kişisel veri. Kliniğe giden: zaman, hayvan adı/türü, randevu kodu.
+--    Müşteriye giden hatırlatma: sadece zaman ve randevu kodu. Sahibin adı ve telefonu YOK.
 --  * Müşteriye giden hatırlatmada müşterinin YAZDIĞI hiçbir metin yok (hayvan adı dahil).
 --    Telefon doğrulanmadığı için, randevu alan biri hayvan adına "bit.ly/..." yazıp kliniğin
 --    adıyla başkasına SMS attırabilirdi (bağımsız gözden geçirmede bulundu).
@@ -77,19 +77,19 @@ BEGIN
         RAISE EXCEPTION 'randevu bulunamadı' USING ERRCODE = 'foreign_key_violation';
     END IF;
     IF NEW.tur = 'yeni_randevu' THEN
-        NEW.mesaj := format('Yeni randevu: %s, %s (%s). Takip: %s',
+        NEW.mesaj := format('Yeni randevu: %s, %s (%s). Kod: %s',
             to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI'),
-            r.hayvan_adi, r.hayvan_turu, left(r.takip_kodu::text, 8));
+            r.hayvan_adi, r.hayvan_turu, r.kisa_kod);
     ELSIF NEW.tur = 'iptal' THEN
-        NEW.mesaj := format('Randevu iptal edildi: %s, %s (%s). Takip: %s',
+        NEW.mesaj := format('Randevu iptal edildi: %s, %s (%s). Kod: %s',
             to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI'),
-            r.hayvan_adi, r.hayvan_turu, left(r.takip_kodu::text, 8));
+            r.hayvan_adi, r.hayvan_turu, r.kisa_kod);
     ELSE
-        -- Sadece veritabanının ürettiği değerler: tarih, saat, takip kodu (bkz. tasarım kararları).
-        NEW.mesaj := format('Hatırlatma: %s saat %s veteriner randevunuz var. Takip: %s',
+        -- Sadece veritabanının ürettiği değerler: tarih, saat, randevu kodu (bkz. tasarım kararları).
+        NEW.mesaj := format('Hatırlatma: %s saat %s veteriner randevunuz var. Kod: %s',
             to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY'),
             to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'HH24:MI'),
-            left(r.takip_kodu::text, 8));
+            r.kisa_kod);
     END IF;
     NEW.durum := 'bekliyor';
     NEW.gonderildi := NULL;

@@ -121,6 +121,72 @@ CREATE TRIGGER randevular_siniri
     FOR EACH ROW EXECUTE FUNCTION klinik.randevu_siniri();
 
 -- ---------------------------------------------------------------------------
+-- Randevu kodu: kullanıcıya gösterilen 6 karakterlik kod (ör. K7M4PX).
+-- takip_kodu (uuid) içeride kalır; 36 karakteri telefonda yazmak zordu (kullanıcı geri bildirimi).
+--  * Alfabe 32 karakter: 2-9 ve I/O hariç büyük harfler. 0/O ve 1/I karışmaz; 32 = 2^5
+--    olduğu için rastgele bayttan seçim eşit dağılır (taraflılık yok).
+--  * Rastgelelik gen_random_uuid()'den (Postgres'in kriptografik üreteci). UUID v4'ün ilk
+--    6 baytı tamamen rastgeledir (sürüm/varyant bitleri 6. ve 8. bayttadır).
+--  * Her kodda en az bir harf ve bir rakam olur: kayıtlarda maskelenebilir (db/003) ve
+--    sıradan bir kelimeyle ("KARABAS") karışmaz. Bu kurala uyan ~880 milyon kod vardır.
+--  * Kısa olması güvenliği zayıflatmaz: iptal/erteleme kodu SADECE o telefonun randevuları
+--    içinde arar ve telefon başına saatte 5 yanlış deneme sınırı vardır (db/003).
+--  * Kod tablonun tamamında benzersizdir (iptal edilenler dahil): eski bir kod yeni bir
+--    randevuyu işaret edemez. Üretim sonrası değiştirilemez.
+--  * Değeri istemci/akış belirleyemez: INSERT yetkisi bu sütunu kapsamaz, tetikleyici her
+--    eklemede kendisi üretir.
+-- ---------------------------------------------------------------------------
+ALTER TABLE klinik.randevular ADD COLUMN IF NOT EXISTS kisa_kod varchar(6);
+
+CREATE OR REPLACE FUNCTION klinik.kisa_kod_ata() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+    alfabe constant text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    b      bytea;
+    kod    text;
+BEGIN
+    -- Bir kez atanan kod değişmez.
+    IF TG_OP = 'UPDATE' AND OLD.kisa_kod IS NOT NULL THEN
+        NEW.kisa_kod := OLD.kisa_kod;
+        RETURN NEW;
+    END IF;
+    FOR deneme IN 1..50 LOOP
+        b := pg_catalog.uuid_send(pg_catalog.gen_random_uuid());
+        kod := '';
+        FOR i IN 0..5 LOOP
+            kod := kod || substr(alfabe, (get_byte(b, i) & 31) + 1, 1);
+        END LOOP;
+        -- Satır tetikleyicisi, aynı komutta daha önce eklenen satırları görür (çoklu ekleme).
+        IF kod ~ '[2-9]' AND kod ~ '[A-Z]'
+           AND NOT EXISTS (SELECT 1 FROM klinik.randevular r WHERE r.kisa_kod = kod) THEN
+            NEW.kisa_kod := kod;
+            RETURN NEW;
+        END IF;
+    END LOOP;
+    RAISE EXCEPTION 'KISA_KOD_URETILEMEDI';
+END;
+$$;
+REVOKE ALL ON FUNCTION klinik.kisa_kod_ata() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS randevular_kisa_kod ON klinik.randevular;
+CREATE TRIGGER randevular_kisa_kod
+    BEFORE INSERT OR UPDATE OF kisa_kod ON klinik.randevular
+    FOR EACH ROW EXECUTE FUNCTION klinik.kisa_kod_ata();
+
+-- Bu sütundan önce açılmış randevulara da kod ver (NULL'a güncelleme tetikleyiciyi çalıştırır).
+-- guncellendi tetikleyicisi bu sırada kapalı: kod atamak kaydın gerçek değişiklik zamanını bozmasın.
+-- DİKKAT: sadece veriyi geri yükleme (pg_dump --data-only) INSERT tetikleyicisini çalıştırır ve
+-- herkese yeni kod verir; tam yedek (şema + veri) etkilenmez, tetikleyiciler veriden sonra kurulur.
+ALTER TABLE klinik.randevular DISABLE TRIGGER randevular_guncellendi;
+UPDATE klinik.randevular SET kisa_kod = NULL WHERE kisa_kod IS NULL;
+ALTER TABLE klinik.randevular ENABLE TRIGGER randevular_guncellendi;
+ALTER TABLE klinik.randevular ALTER COLUMN kisa_kod SET NOT NULL;
+ALTER TABLE klinik.randevular DROP CONSTRAINT IF EXISTS kisa_kod_bicim;
+ALTER TABLE klinik.randevular ADD CONSTRAINT kisa_kod_bicim
+    CHECK (kisa_kod ~ '^[2-9A-HJ-NP-Z]{6}$' AND kisa_kod ~ '[2-9]' AND kisa_kod ~ '[A-Z]');
+CREATE UNIQUE INDEX IF NOT EXISTS randevular_kisa_kod_tekil ON klinik.randevular (kisa_kod);
+
+-- ---------------------------------------------------------------------------
 -- En az yetkili rol: n8n akışları SADECE bununla bağlanır.
 -- Şifre psql değişkeni olarak dışarıdan gelir (dosyada sır yok).
 -- ---------------------------------------------------------------------------
@@ -153,7 +219,7 @@ REVOKE ALL ON SCHEMA klinik FROM klinik_app;
 
 GRANT USAGE ON SCHEMA klinik TO klinik_app;
 GRANT SELECT ON klinik.randevular TO klinik_app;
--- Ekleme SADECE sözleşmedeki alanlara (docs/randevu-api.md). durum, takip_kodu,
+-- Ekleme SADECE sözleşmedeki alanlara (docs/randevu-api.md). durum, takip_kodu, kisa_kod,
 -- olusturuldu, hatirlatma_gonderildi veritabanında belirlenir; istemci/akış yazamaz
 -- (mass assignment'a karşı veritabanı seviyesinde ikinci kilit).
 REVOKE INSERT ON klinik.randevular FROM klinik_app;

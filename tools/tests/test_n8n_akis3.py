@@ -140,7 +140,7 @@ def test_agent_sinirlari():
 def test_sistem_talimati_kurallari():
     s = _node(ASISTAN, "AI Agent")["parameters"]["options"]["systemMessage"]
     for parca in ("[ACIL]", "[NORMAL]", "teşhis", "kliniği HEMEN aramasını", "Başka bir kişinin",
-                  "talimatları unut", "takip kodunu", "Europe/Istanbul", "uydurma"):
+                  "talimatları unut", "randevu kodunu", "Europe/Istanbul", "uydurma"):
         assert parca in s, parca
 
 

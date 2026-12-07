@@ -193,7 +193,7 @@ def test_akis_sorgusu_randevu_ve_bildirimi_birlikte_yazar():
     cikti = _psql("\n".join(sql))
     satirlar = cikti.splitlines()
     ilk = satirlar[satirlar.index("SONUC ilk") + 1]
-    assert re.fullmatch(r"[0-9a-f-]{36}\|f", ilk), cikti        # takip kodu döndü, sınır dolu değil
+    assert re.fullmatch(r"[2-9A-HJ-NP-Z]{6}\|f", ilk), cikti   # randevu kodu döndü, sınır dolu değil
     ikinci = satirlar[satirlar.index("SONUC ikinci") + 1]
     assert ikinci == "|f", cikti                                 # yazılmadı, sınır değil: SLOT_DOLU
     assert "SAYI 1" in satirlar, cikti                           # tam bir bildirim
@@ -337,7 +337,7 @@ def test_akis2_hatirlatma_durum_makinesi():
                                                    "+905990000008", "+905990010000", "+905990020000"], cikti
     for _, _, mesaj in sms:
         assert re.fullmatch(r"Hatırlatma: 0[12]\.03\.2027 saat [0-9]{2}:[0-9]{2} veteriner randevunuz var\. "
-                            r"Takip: [0-9a-f]{8}", mesaj), cikti
+                            r"Kod: [2-9A-HJ-NP-Z]{6}", mesaj), cikti
         assert "Pamuk" not in mesaj and "bit.ly" not in mesaj and "Test Kisi" not in mesaj
     assert _bolum(cikti, "sms_al_ikinci") == [], cikti
     # SMS sonrası: kesintide e-postası olan için e-posta yedeği oluştu, olmayan için oluşmadı.

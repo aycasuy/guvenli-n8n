@@ -53,7 +53,7 @@ Ek kurallar:
 
 | Durum | Gövde | Ne zaman |
 |---|---|---|
-| `201` | `{"takip_kodu": "<uuid>", "randevu_zamani": "..."}` | Randevu oluşturuldu |
+| `201` | `{"takip_kodu": "K7M4PX", "randevu_zamani": "..."}` | Randevu oluşturuldu. `takip_kodu` 6 karakterlik randevu kodudur (2-9 ve I/O hariç büyük harfler, en az bir harf ve bir rakam); iptal/erteleme bununla yapılır |
 | `400` | `{"hata": "<KOD>", "mesaj": "<Türkçe açıklama>"}` | Doğrulama hatası |
 | `403` | `Authorization data is wrong!` (n8n'in kendi yanıtı) | Token yok veya yanlış |
 | `409` | `{"hata": "SLOT_DOLU", "mesaj": "..."}` | O saatte aktif bir randevu zaten var |
