@@ -78,7 +78,9 @@ SELECT 'BOS_PAZAR|' || count(*) FROM agent.bos_saatler('{_pazar()}');
 SELECT 'BOS_BOZUK|' || count(*) FROM agent.bos_saatler('abc');
 SELECT 'BOS_SUBAT30|' || count(*) FROM agent.bos_saatler('2027-02-30');
 SELECT 'BOS_UZAK|' || count(*) FROM agent.bos_saatler('{_gun(75)}');
-SELECT 'BOS_ENJEKSIYON|' || count(*) FROM agent.bos_saatler($$2030-01-07'; DROP TABLE klinik.randevular; --$$);
+-- Pencere içindeki bir tarih: sonuç 0 ise sebep 60 gün sınırı değil, biçim doğrulaması (bağımsız inceleme).
+SELECT 'BOS_ENJEKSIYON|' || count(*) FROM agent.bos_saatler($${d}'; DROP TABLE klinik.randevular; --$$);
+SELECT 'BOS_ENJEKSIYON_TEMIZ|' || count(*) FROM agent.bos_saatler('{d}');
 
 SELECT 'IPTAL_BASKASI|' || (agent.randevu_iptal('{P2}', :'ka')->>'sonuc');
 SELECT 'IPTAL_GECERSIZ_TEL|' || (agent.randevu_iptal('0555', :'ka')->>'sonuc');
@@ -143,6 +145,8 @@ RESET ROLE;
 SELECT 'ESKI_KAYIT|' || (SELECT count(*) FROM agent.sohbet_kaydi WHERE oturum = 'eski')
     || ',' || (SELECT count(*) FROM agent.basarisiz_deneme WHERE tel_ozet = repeat('0', 64))
     || ',' || (SELECT count(*) FROM agent.kullanim WHERE tel_ozet = repeat('0', 64));
+-- Yönetici olarak (klinik_agent klinik şemasını göremez): enjeksiyon denemesinden sonra tablo duruyor mu?
+SELECT 'TABLO_DURUYOR|' || (to_regclass('klinik.randevular') IS NOT NULL);
 SELECT 'IPTAL_BILDIRIM|' || string_agg(left(b.mesaj, 22) || ':' || b.kanal, ',' ORDER BY r.id)
   FROM klinik.bildirimler b JOIN klinik.randevular r ON r.id = b.randevu_id
  WHERE b.tur = 'iptal' AND r.takip_kodu IN (:'a', :'b', :'g');
@@ -190,6 +194,8 @@ def test_bos_saatler(s):
     assert saatler[0] == "09:00" and saatler[-1] == "17:30" and len(saatler) == 18 - 4
     for anahtar in ("BOS_GECMIS", "BOS_PAZAR", "BOS_BOZUK", "BOS_SUBAT30", "BOS_UZAK", "BOS_ENJEKSIYON"):
         assert s[anahtar] == "0", anahtar
+    assert int(s["BOS_ENJEKSIYON_TEMIZ"]) > 0        # aynı gün, temiz yazılınca boş saat var
+    assert s["TABLO_DURUYOR"] == "true"
 
 
 def test_iptal_sadece_sahibi_ve_gelecekteki(s):
