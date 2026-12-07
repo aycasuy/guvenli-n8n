@@ -49,3 +49,26 @@ button:disabled { opacity: 0.6; cursor: wait; }
 #sonuc.basarili { background: #e5f4ec; border: 1px solid #9fd1b6; }
 #sonuc.hata { background: #fdecea; border: 1px solid #f1aaa2; }
 #sonuc.bilgi { background: #eef2f7; border: 1px solid #c8d3e0; }
+
+/* Sohbet sayfası */
+#mesajlar {
+  margin-top: 1rem;
+  max-height: 26rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.balon {
+  margin: 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  max-width: 85%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.balon.kullanici { align-self: flex-end; background: #1f5f4a; color: #fff; }
+.balon.asistan { align-self: flex-start; background: #eef2f7; }
+.balon.acil { background: #fdecea; border: 2px solid #c62828; font-weight: 600; }
+.balon.hata { background: #fff4e5; border: 1px solid #f0c27b; }
+#durum { color: #5b6b66; font-size: 0.9rem; }

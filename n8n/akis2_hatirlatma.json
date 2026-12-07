@@ -248,6 +248,28 @@
           "queryReplacement": "={{ [ $('Gonderilecek E-postalar').item.json.id ] }}"
         }
       }
+    },
+    {
+      "name": "Agent Kayitlarini Temizle",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        240,
+        500
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT agent.temizle() AS silinen;",
+        "options": {}
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -256,6 +278,11 @@
         [
           {
             "node": "Hatirlatmalari Olustur",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Agent Kayitlarini Temizle",
             "type": "main",
             "index": 0
           }

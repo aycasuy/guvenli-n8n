@@ -1,0 +1,362 @@
+{
+  "name": "Akis 3 - Agent Araclari",
+  "nodes": [
+    {
+      "name": "Agent Cagirdiginda",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "islem",
+              "type": "string"
+            },
+            {
+              "name": "oturum",
+              "type": "string"
+            },
+            {
+              "name": "telefon",
+              "type": "string"
+            },
+            {
+              "name": "kvkk_onay",
+              "type": "boolean"
+            },
+            {
+              "name": "tarih",
+              "type": "string"
+            },
+            {
+              "name": "saat",
+              "type": "string"
+            },
+            {
+              "name": "takip_kodu",
+              "type": "string"
+            },
+            {
+              "name": "sahip_adi",
+              "type": "string"
+            },
+            {
+              "name": "hayvan_adi",
+              "type": "string"
+            },
+            {
+              "name": "hayvan_turu",
+              "type": "string"
+            },
+            {
+              "name": "sebep",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Islem",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bos_saatler",
+                    "leftValue": "={{ $json.islem }}",
+                    "rightValue": "bos_saatler",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "bos_saatler"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "olustur",
+                    "leftValue": "={{ $json.islem }}",
+                    "rightValue": "olustur",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "olustur"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "iptal",
+                    "leftValue": "={{ $json.islem }}",
+                    "rightValue": "iptal",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "iptal"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ertele",
+                    "leftValue": "={{ $json.islem }}",
+                    "rightValue": "ertele",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ertele"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Bos Saatler",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        520,
+        -300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "b9ZonZg2IJO8B9So",
+          "name": "Klinik Agent DB (klinik_agent)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Sadece boş saatler döner; kimin randevusu olduğu değil (db/003).\nSELECT $1::text AS tarih, coalesce(json_agg(saat ORDER BY saat), '[]'::json) AS bos_saatler\nFROM agent.bos_saatler($1);",
+        "options": {
+          "queryReplacement": "={{ [ $json.tarih ] }}"
+        }
+      }
+    },
+    {
+      "name": "Akis 1'e Gonder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "cqHERYChfoF6ViGg",
+          "name": "Akis 1 Istemci Anahtari"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://n8n:5678/webhook/randevu",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sahip_adi: $json.sahip_adi || '', telefon: $json.telefon, eposta: '', hayvan_adi: $json.hayvan_adi || '', hayvan_turu: $json.hayvan_turu || '', sebep: $json.sebep || '', randevu_zamani: ($json.tarih || '') + 'T' + ($json.saat || '') + ':00+03:00', kvkk_onay: $json.kvkk_onay === true }) }}",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Olusturma Sonucu",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "// Akış 1'in yanıtını agent için sadeleştirir. Sadece bilinen alanlar, sadece metin.\nconst y = $json;\nconst g = (y.body && typeof y.body === 'object') ? y.body : {};\nconst metin = (v) => (typeof v === 'string' ? v.slice(0, 200) : undefined);\nif (y.statusCode === 201) {\n  return { json: { sonuc: 'OLUSTURULDU', takip_kodu: metin(g.takip_kodu), randevu_zamani: metin(g.randevu_zamani) } };\n}\nif (y.statusCode === 400 || y.statusCode === 409) {\n  return { json: { sonuc: 'REDDEDILDI', hata: metin(g.hata), mesaj: metin(g.mesaj) } };\n}\nreturn { json: { sonuc: 'SUNUCU_HATASI', mesaj: 'Randevu şu an oluşturulamadı.' } };"
+      }
+    },
+    {
+      "name": "Iptal Et",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        520,
+        100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "b9ZonZg2IJO8B9So",
+          "name": "Klinik Agent DB (klinik_agent)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT agent.randevu_iptal($1, $2) AS sonuc;",
+        "options": {
+          "queryReplacement": "={{ [ $json.telefon, $json.takip_kodu ] }}"
+        }
+      }
+    },
+    {
+      "name": "Ertele",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        520,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "b9ZonZg2IJO8B9So",
+          "name": "Klinik Agent DB (klinik_agent)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT agent.randevu_ertele($1, $2, $3, $4) AS sonuc;",
+        "options": {
+          "queryReplacement": "={{ [ $json.telefon, $json.takip_kodu, $json.tarih, $json.saat ] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Agent Cagirdiginda": {
+      "main": [
+        [
+          {
+            "node": "Islem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Islem": {
+      "main": [
+        [
+          {
+            "node": "Bos Saatler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Akis 1'e Gonder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Iptal Et",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ertele",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Akis 1'e Gonder": {
+      "main": [
+        [
+          {
+            "node": "Olusturma Sonucu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Istanbul",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "executionTimeout": 30,
+    "callerPolicy": "workflowsFromAList",
+    "callerIds": "U1uc24DVt6A6wCjp"
+  }
+}

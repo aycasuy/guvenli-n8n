@@ -33,7 +33,11 @@ def test_akis_json_guncel():
 
 def test_baglantilar():
     a = _akis()
-    assert _cikislar(a, "Her Sabah 09:00") == [["Hatirlatmalari Olustur"]]
+    assert _cikislar(a, "Her Sabah 09:00") == [["Hatirlatmalari Olustur", "Agent Kayitlarini Temizle"]]
+    # Temizlik dalı en altta (n8n v1: üstteki dal önce biter) ve hata verse de akış sürer.
+    temizle = _dugum(a, "Agent Kayitlarini Temizle")
+    assert temizle["position"][1] > max(n["position"][1] for n in a["nodes"] if n is not temizle)
+    assert temizle["onError"] == "continueRegularOutput" and "agent.temizle()" in temizle["parameters"]["query"]
     assert _cikislar(a, "Hatirlatmalari Olustur") == [["Gonderilecek SMSler", "Gonderilecek E-postalar"]]
     assert _cikislar(a, "Gonderilecek SMSler") == [["SMS Gonder"]]
     # 1. çıkış: başarı, 2. çıkış: hata (onError = continueErrorOutput)

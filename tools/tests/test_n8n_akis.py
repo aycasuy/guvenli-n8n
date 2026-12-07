@@ -48,8 +48,10 @@ def test_dallar_dogru_yere_baglı():
     assert _cikis(a, "Randevu Kaydet", 0) == ["Kaydedildi mi?"]
     assert _cikis(a, "Randevu Kaydet", 1) == ["500 Sunucu Hatasi"]  # hata çıkışı
     assert _cikis(a, "Kaydedildi mi?", 0) == ["201 Olusturuldu"]
-    assert _cikis(a, "Kaydedildi mi?", 1) == ["Slot Dolu mu?"]
-    assert _cikis(a, "Slot Dolu mu?", 0) == ["409 Slot Dolu"]       # sadece {success: true} ise
+    assert _cikis(a, "Kaydedildi mi?", 1) == ["Sinir Dolu mu?"]
+    assert _cikis(a, "Sinir Dolu mu?", 0) == ["409 Cok Randevu"]    # sadece cok_randevu === true
+    assert _cikis(a, "Sinir Dolu mu?", 1) == ["Slot Dolu mu?"]
+    assert _cikis(a, "Slot Dolu mu?", 0) == ["409 Slot Dolu"]       # sadece cok_randevu === false
     assert _cikis(a, "Slot Dolu mu?", 1) == ["500 Sunucu Hatasi"]
 
 

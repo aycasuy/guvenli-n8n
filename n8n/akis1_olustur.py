@@ -16,21 +16,30 @@ INSERT = """-- Sorgu metni sabit; değerler $1..$8 yer tutucularına node taraf�
 -- yerleştirilir. Kullanıcı verisi SQL komutu olarak çalışamaz (SQL injection yok).
 -- Tek komut, iki kayıt (transactional outbox): randevu ve kliniğe "yeni randevu" bildirimi
 -- birlikte yazılır ya da hiçbiri yazılmaz (db/002_klinik_bildirimler.sql).
--- ON CONFLICT DO NOTHING: slot doluysa hata yerine 0 satır döner, sonraki If 409 verir.
+-- ON CONFLICT DO NOTHING: slot doluysa hata yerine boş takip_kodu döner, sonraki If 409 verir.
 -- Böylece Postgres hata metni (telefon dahil satırın tamamını içerir) hiçbir yere taşınmaz.
-WITH yeni AS (
+-- Telefon başına en fazla 3 aktif gelecek randevu (db/001, tetikleyici). Sorgu sayıyı
+-- önceden bakar ki kullanıcı anlamlı bir 409 alsın; aynı anda gelen iki istekte sayım
+-- yarışını tetikleyicideki kilit kapatır (o durumda hata çıkışı, 500).
+WITH sayi AS (
+  SELECT count(*) AS n FROM klinik.randevular
+   WHERE telefon = $2 AND durum = 'aktif' AND randevu_zamani > now()
+), yeni AS (
   INSERT INTO klinik.randevular
     (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, sebep, randevu_zamani, kvkk_onay)
-  VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8)
+  SELECT $1, $2, $3, $4, $5, $6, $7::timestamptz, $8
+   WHERE (SELECT n FROM sayi) < 3
   ON CONFLICT DO NOTHING
   RETURNING id, takip_kodu
+), bildirim AS (
+  -- Mesaj metnini veritabanı şablondan üretir (trigger); akış sadece türü ve kanalı söyler.
+  INSERT INTO klinik.bildirimler (randevu_id, tur, kanal)
+  SELECT id, 'yeni_randevu', 'klinik' FROM yeni
 )
--- Mesaj metnini veritabanı şablondan üretir (trigger); akış sadece türü ve kanalı söyler.
-INSERT INTO klinik.bildirimler (randevu_id, tur, kanal)
-SELECT id, 'yeni_randevu', 'klinik' FROM yeni
--- Sonuç tek sütun: takip_kodu. Komut en üstte INSERT olduğu için node 0 satırda
--- {success: true} döner; "Slot Dolu mu?" bunu 409 sayar.
-RETURNING (SELECT y.takip_kodu FROM yeni y WHERE y.id = bildirimler.randevu_id) AS takip_kodu;"""
+-- Her zaman tek satır: takip_kodu (yazıldıysa) ve cok_randevu (sınır doluysa true).
+-- takip_kodu boş ve cok_randevu false ise slot doludur (ON CONFLICT), 409 SLOT_DOLU.
+SELECT (SELECT y.takip_kodu FROM yeni y) AS takip_kodu,
+       (SELECT n FROM sayi) >= 3 AS cok_randevu;"""
 
 PARAMS = ("={{ [ $json.veri.sahip_adi, $json.veri.telefon, $json.veri.eposta, $json.veri.hayvan_adi, "
           "$json.veri.hayvan_turu, $json.veri.sebep, $json.veri.randevu_zamani, $json.veri.kvkk_onay ] }}")
@@ -71,18 +80,26 @@ def olustur() -> dict:
          "parameters": {"operation": "executeQuery", "query": INSERT,
                         "options": {"queryReplacement": PARAMS}}},
         {"name": "Kaydedildi mi?", "type": "n8n-nodes-base.if", "typeVersion": 2.4, "position": [960, -200],
-         "parameters": kosul("={{ $json.takip_kodu }}", "string", "exists")},
+         # Sorgu her zaman bir satır döner; takip_kodu null ise kayıt yapılmadı.
+         "parameters": kosul("={{ typeof $json.takip_kodu === 'string' && $json.takip_kodu.length > 0 }}",
+                             "boolean", "true")},
         yanit("201 Olusturuldu", 201,
               "{ takip_kodu: $json.takip_kodu, randevu_zamani: $('Dogrula').item.json.veri.randevu_zamani }",
               [1200, -300]),
-        # 409 sadece olumlu kanıtla: Postgres node'u 0 satırda {success: true} döner.
-        # Node sorgudan önce hata verirse (ör. credential okunamadı) girdi öğesi aynen çıkar;
-        # o durumda "slot dolu" demek yanlış olur, 500 döner.
-        {"name": "Slot Dolu mu?", "type": "n8n-nodes-base.if", "typeVersion": 2.4, "position": [1200, -100],
-         "parameters": kosul("={{ $json.success }}", "boolean", "true")},
+        # 409'lar sadece olumlu kanıtla: sorgunun cok_randevu sütunu true ya da false olmalı.
+        # Node sorgudan önce hata verirse (ör. credential okunamadı) girdi öğesi aynen çıkar
+        # (cok_randevu yok); o durumda "slot dolu" demek yanlış olur, 500 döner.
+        {"name": "Sinir Dolu mu?", "type": "n8n-nodes-base.if", "typeVersion": 2.4, "position": [1200, -100],
+         "parameters": kosul("={{ $json.cok_randevu === true }}", "boolean", "true")},
+        yanit("409 Cok Randevu", 409,
+              "{ hata: 'COK_RANDEVU', mesaj: 'Bu telefonla en fazla 3 aktif randevu alınabilir. "
+              "Yeni randevu için önce birini iptal edin.' }",
+              [1440, -150]),
+        {"name": "Slot Dolu mu?", "type": "n8n-nodes-base.if", "typeVersion": 2.4, "position": [1440, 0],
+         "parameters": kosul("={{ $json.cok_randevu === false }}", "boolean", "true")},
         yanit("409 Slot Dolu", 409,
               "{ hata: 'SLOT_DOLU', mesaj: 'Bu saatte başka bir randevu var, lütfen başka bir saat seçin.' }",
-              [1440, -200]),
+              [1680, -50]),
         yanit("500 Sunucu Hatasi", 500,
               "{ hata: 'SUNUCU_HATASI', mesaj: 'Randevu şu an kaydedilemedi, lütfen daha sonra tekrar deneyin.' }",
               [960, 100]),
@@ -93,7 +110,8 @@ def olustur() -> dict:
         "Dogrula": baglanti("Gecerli mi?"),
         "Gecerli mi?": baglanti("Randevu Kaydet", "400 Hatali Istek"),
         "Randevu Kaydet": baglanti("Kaydedildi mi?", "500 Sunucu Hatasi"),
-        "Kaydedildi mi?": baglanti("201 Olusturuldu", "Slot Dolu mu?"),
+        "Kaydedildi mi?": baglanti("201 Olusturuldu", "Sinir Dolu mu?"),
+        "Sinir Dolu mu?": baglanti("409 Cok Randevu", "Slot Dolu mu?"),
         "Slot Dolu mu?": baglanti("409 Slot Dolu", "500 Sunucu Hatasi"),
     }
     settings = {

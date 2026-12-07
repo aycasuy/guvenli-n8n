@@ -117,14 +117,16 @@ def test_sadece_izinli_uc_dosya(ortam, yol):
     assert durum == 404 and b"import" not in icerik
 
 
-def test_html_satir_ici_script_yok():
-    html = (KOK / "web" / "statik" / "index.html").read_text(encoding="utf-8")
+@pytest.mark.parametrize("sayfa,betik", [("index.html", "/form.js"), ("sohbet.html", "/sohbet.js")])
+def test_html_satir_ici_script_yok(sayfa, betik):
+    html = (KOK / "web" / "statik" / sayfa).read_text(encoding="utf-8")
     etiketler = re.findall(r"<script\b[^>]*>", html, flags=re.IGNORECASE)
-    assert etiketler == ['<script src="/form.js" defer>']  # tek script, dış dosya
+    assert etiketler == [f'<script src="{betik}" defer>']  # tek script, dış dosya
     assert not re.search(r"\son[a-z]+\s*=", html, flags=re.IGNORECASE)  # onclick=, onload= ...
     assert "style=" not in html and "<style" not in html.lower()
-    js = (KOK / "web" / "statik" / "form.js").read_text(encoding="utf-8")
-    assert "innerHTML" not in js and "eval(" not in js and "X-Api-Key" not in js
+    js = (KOK / "web" / "statik" / betik.lstrip("/")).read_text(encoding="utf-8")
+    assert "innerHTML" not in js and "outerHTML" not in js and "insertAdjacentHTML" not in js
+    assert "eval(" not in js and "X-Api-Key" not in js and "localStorage" not in js
 
 
 # --- İletme ------------------------------------------------------------------------------
@@ -200,7 +202,7 @@ def test_n8n_ulasilamaz_502():
 def test_n8n_zaman_asimi_502(ortam, monkeypatch):
     port, n8n, _ = ortam
     asil = fs.ilet
-    monkeypatch.setattr(fs, "ilet", lambda h, a, g: asil(h, a, g, zaman_asimi=0.3))
+    monkeypatch.setattr(fs, "ilet", lambda h, a, g, **k: asil(h, a, g, zaman_asimi=0.3, rota=k["rota"]))
     n8n.yanit = (201, b'{"takip_kodu":"abc"}', {}, 1.0)
     assert istek(port, "POST", "/api/randevu", GECERLI)[0] == 502
 
@@ -410,3 +412,120 @@ def test_hiz_siniri_reddedilen_istemci_kayit_acmaz():
     assert h.izin("a")
     assert not any(h.izin(f"ip{i}") for i in range(500))
     assert set(h._istemci) == {"a"}
+
+
+# --- Sohbet (AI asistan) yolu ------------------------------------------------------------
+
+SOHBET = json.dumps({"oturum": "a" * 32, "telefon": "+905321234567", "mesaj": "Merhaba",
+                     "kvkk_onay": True}).encode()
+
+
+@pytest.fixture
+def sohbet_ortam(ortam):
+    _, n8n, _ = ortam
+    loglar: list[str] = []
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), fs.isleyici_olustur(
+        ANAHTAR, n8n.url, {KOKEN}, KOK / "web" / "statik", fs.HizSiniri(100, 100), loglar.append,
+        istek_suresi=1.0, sohbet_hedef=n8n.url.replace("randevu", "sohbet"), sohbet_hiz=fs.HizSiniri(3, 100)))
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    n8n.yanit = (200, '{"yanit": "Merhaba, nasıl yardımcı olabilirim?", "aciliyet": "normal"}'.encode(), {}, 0)
+    yield srv.server_address[1], n8n, loglar
+    srv.shutdown()
+
+
+def test_sohbet_sayfasi_sunulur(sohbet_ortam):
+    port, _, _ = sohbet_ortam
+    for yol, tur in (("/sohbet", "text/html"), ("/sohbet.js", "text/javascript")):
+        durum, b, icerik = istek(port, "GET", yol)
+        assert durum == 200 and b["Content-Type"].startswith(tur) and icerik
+        assert b["Content-Security-Policy"].startswith("default-src 'none'")
+
+
+def test_sohbet_iletilir_anahtar_eklenir(sohbet_ortam):
+    port, n8n, loglar = sohbet_ortam
+    durum, _, icerik = istek(port, "POST", "/api/sohbet", SOHBET)
+    assert durum == 200
+    assert _json(icerik) == {"yanit": "Merhaba, nasıl yardımcı olabilirim?", "aciliyet": "normal"}
+    assert n8n.istekler[-1]["yol"] == "/webhook/sohbet"
+    assert n8n.istekler[-1]["basliklar"]["X-Api-Key"] == ANAHTAR and n8n.istekler[-1]["govde"] == SOHBET
+    assert loglar == ["ILETILDI yol=/api/sohbet durum=200 hata=-"]  # mesaj ve telefon loglanmaz
+
+
+@pytest.mark.parametrize("durum,govde", [(400, b'{"hata":"GECERSIZ_TELEFON","mesaj":"x"}'),
+                                         (429, b'{"hata":"SINIR","mesaj":"x"}'),
+                                         (503, b'{"hata":"ASISTAN_HATASI","mesaj":"x"}')])
+def test_sohbet_hata_yanitlari_aynen_doner(sohbet_ortam, durum, govde):
+    port, n8n, _ = sohbet_ortam
+    n8n.yanit = (durum, govde, {}, 0)
+    d, _, icerik = istek(port, "POST", "/api/sohbet", SOHBET)
+    assert d == durum and _json(icerik) == json.loads(govde)
+
+
+@pytest.mark.parametrize("yanit", [
+    (200, b'{"aciliyet": "normal"}'),                      # yanit alanı yok
+    (200, b'{"yanit": 5}'),                                # metin değil
+    (201, b'{"takip_kodu": "abc"}'),                       # randevu yanıtı sohbet yolunda geçmez
+    (409, b'{"hata": "SLOT_DOLU", "mesaj": "x"}'),          # sohbet akışının kodu değil
+    (500, b'{"hata": "x", "mesaj": "y"}'),
+])
+def test_sohbet_beklenmeyen_yanit_502(sohbet_ortam, yanit):
+    port, n8n, _ = sohbet_ortam
+    n8n.yanit = (*yanit, {}, 0)
+    d, _, icerik = istek(port, "POST", "/api/sohbet", SOHBET)
+    assert d == 502 and _json(icerik)["hata"] == "SUNUCU_HATASI"
+
+
+def test_sohbet_yanitindaki_fazla_alanlar_suzulur(sohbet_ortam):
+    port, n8n, _ = sohbet_ortam
+    n8n.yanit = (200, b'{"yanit": "ok", "aciliyet": "acil", "intermediateSteps": [1], "telefon": "+90"}', {}, 0)
+    assert _json(istek(port, "POST", "/api/sohbet", SOHBET)[2]) == {"yanit": "ok", "aciliyet": "acil"}
+
+
+def test_sohbet_kaynak_kontrolu_ve_kendi_hiz_siniri(sohbet_ortam):
+    port, n8n, _ = sohbet_ortam
+    assert istek(port, "POST", "/api/sohbet", SOHBET, {"Origin": "http://kotu-site.test"})[0] == 403
+    durumlar = [istek(port, "POST", "/api/sohbet", SOHBET)[0] for _ in range(4)]
+    assert durumlar == [200, 200, 200, 429]                # sohbet sınırı 3
+    n8n.yanit = (201, b'{"takip_kodu": "abc"}', {}, 0)
+    assert istek(port, "POST", "/api/randevu", GECERLI)[0] == 201   # randevu sınırı ayrı
+
+
+def test_yavas_yapay_zeka_yaniti_kesilmez(sohbet_ortam):
+    # Toplam süre sınırı (1 sn) isteği ALMAK içindir; n8n'in 1.5 sn süren yanıtı beklenir.
+    port, n8n, _ = sohbet_ortam
+    n8n.yanit = (200, b'{"yanit": "ok"}', {}, 1.5)
+    assert istek(port, "POST", "/api/sohbet", SOHBET)[0] == 200
+
+
+def test_sohbet_adresi_verilmezse_yol_kapali(ortam):
+    port, n8n, _ = ortam
+    assert istek(port, "POST", "/api/sohbet", SOHBET)[0] == 404 and n8n.istekler == []
+
+
+def test_sohbet_eszamanli_sinir_mesgul_doner(ortam):
+    # Yavaş yapay zeka yanıtları bağlantı yerlerini doldurmasın: sohbet aynı anda en fazla N
+    # istek iletir, fazlası beklemeden anlamlı bir 503 alır. Randevu yolu etkilenmez.
+    _, n8n, _ = ortam
+    loglar: list[str] = []
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), fs.isleyici_olustur(
+        ANAHTAR, n8n.url, {KOKEN}, KOK / "web" / "statik", fs.HizSiniri(100, 100), loglar.append,
+        istek_suresi=5.0, sohbet_hedef=n8n.url.replace("randevu", "sohbet"),
+        sohbet_hiz=fs.HizSiniri(100, 100), sohbet_eszamanli=1))
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        n8n.yanit = (200, b'{"yanit": "ok"}', {}, 1.0)
+        sonuclar = []
+        t = threading.Thread(target=lambda: sonuclar.append(istek(port, "POST", "/api/sohbet", SOHBET)[0]))
+        t.start()
+        time.sleep(0.3)
+        d, _, icerik = istek(port, "POST", "/api/sohbet", SOHBET)
+        assert d == 503 and _json(icerik)["hata"] == "MESGUL"
+        t.join()
+        assert sonuclar == [200]
+        assert istek(port, "POST", "/api/sohbet", SOHBET)[0] == 200   # yer geri bırakıldı
+        assert "RED sebep=MESGUL yol=/api/sohbet" in loglar
+    finally:
+        srv.shutdown()

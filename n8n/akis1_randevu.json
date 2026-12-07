@@ -105,7 +105,7 @@
       "onError": "continueErrorOutput",
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Sorgu metni sabit; değerler $1..$8 yer tutucularına node tarafından (pg-promise) kaçışlanarak\n-- yerleştirilir. Kullanıcı verisi SQL komutu olarak çalışamaz (SQL injection yok).\n-- Tek komut, iki kayıt (transactional outbox): randevu ve kliniğe \"yeni randevu\" bildirimi\n-- birlikte yazılır ya da hiçbiri yazılmaz (db/002_klinik_bildirimler.sql).\n-- ON CONFLICT DO NOTHING: slot doluysa hata yerine 0 satır döner, sonraki If 409 verir.\n-- Böylece Postgres hata metni (telefon dahil satırın tamamını içerir) hiçbir yere taşınmaz.\nWITH yeni AS (\n  INSERT INTO klinik.randevular\n    (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, sebep, randevu_zamani, kvkk_onay)\n  VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $8)\n  ON CONFLICT DO NOTHING\n  RETURNING id, takip_kodu\n)\n-- Mesaj metnini veritabanı şablondan üretir (trigger); akış sadece türü ve kanalı söyler.\nINSERT INTO klinik.bildirimler (randevu_id, tur, kanal)\nSELECT id, 'yeni_randevu', 'klinik' FROM yeni\n-- Sonuç tek sütun: takip_kodu. Komut en üstte INSERT olduğu için node 0 satırda\n-- {success: true} döner; \"Slot Dolu mu?\" bunu 409 sayar.\nRETURNING (SELECT y.takip_kodu FROM yeni y WHERE y.id = bildirimler.randevu_id) AS takip_kodu;",
+        "query": "-- Sorgu metni sabit; değerler $1..$8 yer tutucularına node tarafından (pg-promise) kaçışlanarak\n-- yerleştirilir. Kullanıcı verisi SQL komutu olarak çalışamaz (SQL injection yok).\n-- Tek komut, iki kayıt (transactional outbox): randevu ve kliniğe \"yeni randevu\" bildirimi\n-- birlikte yazılır ya da hiçbiri yazılmaz (db/002_klinik_bildirimler.sql).\n-- ON CONFLICT DO NOTHING: slot doluysa hata yerine boş takip_kodu döner, sonraki If 409 verir.\n-- Böylece Postgres hata metni (telefon dahil satırın tamamını içerir) hiçbir yere taşınmaz.\n-- Telefon başına en fazla 3 aktif gelecek randevu (db/001, tetikleyici). Sorgu sayıyı\n-- önceden bakar ki kullanıcı anlamlı bir 409 alsın; aynı anda gelen iki istekte sayım\n-- yarışını tetikleyicideki kilit kapatır (o durumda hata çıkışı, 500).\nWITH sayi AS (\n  SELECT count(*) AS n FROM klinik.randevular\n   WHERE telefon = $2 AND durum = 'aktif' AND randevu_zamani > now()\n), yeni AS (\n  INSERT INTO klinik.randevular\n    (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, sebep, randevu_zamani, kvkk_onay)\n  SELECT $1, $2, $3, $4, $5, $6, $7::timestamptz, $8\n   WHERE (SELECT n FROM sayi) < 3\n  ON CONFLICT DO NOTHING\n  RETURNING id, takip_kodu\n), bildirim AS (\n  -- Mesaj metnini veritabanı şablondan üretir (trigger); akış sadece türü ve kanalı söyler.\n  INSERT INTO klinik.bildirimler (randevu_id, tur, kanal)\n  SELECT id, 'yeni_randevu', 'klinik' FROM yeni\n)\n-- Her zaman tek satır: takip_kodu (yazıldıysa) ve cok_randevu (sınır doluysa true).\n-- takip_kodu boş ve cok_randevu false ise slot doludur (ON CONFLICT), 409 SLOT_DOLU.\nSELECT (SELECT y.takip_kodu FROM yeni y) AS takip_kodu,\n       (SELECT n FROM sayi) >= 3 AS cok_randevu;",
         "options": {
           "queryReplacement": "={{ [ $json.veri.sahip_adi, $json.veri.telefon, $json.veri.eposta, $json.veri.hayvan_adi, $json.veri.hayvan_turu, $json.veri.sebep, $json.veri.randevu_zamani, $json.veri.kvkk_onay ] }}"
         }
@@ -130,11 +130,11 @@
           "conditions": [
             {
               "id": "k1",
-              "leftValue": "={{ $json.takip_kodu }}",
+              "leftValue": "={{ typeof $json.takip_kodu === 'string' && $json.takip_kodu.length > 0 }}",
               "rightValue": "",
               "operator": {
-                "type": "string",
-                "operation": "exists",
+                "type": "boolean",
+                "operation": "true",
                 "singleValue": true
               }
             }
@@ -161,7 +161,7 @@
       }
     },
     {
-      "name": "Slot Dolu mu?",
+      "name": "Sinir Dolu mu?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
       "position": [
@@ -179,7 +179,56 @@
           "conditions": [
             {
               "id": "k1",
-              "leftValue": "={{ $json.success }}",
+              "leftValue": "={{ $json.cok_randevu === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "409 Cok Randevu",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1440,
+        -150
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ hata: 'COK_RANDEVU', mesaj: 'Bu telefonla en fazla 3 aktif randevu alınabilir. Yeni randevu için önce birini iptal edin.' }) }}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    },
+    {
+      "name": "Slot Dolu mu?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "k1",
+              "leftValue": "={{ $json.cok_randevu === false }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -198,8 +247,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        1440,
-        -200
+        1680,
+        -50
       ],
       "parameters": {
         "respondWith": "json",
@@ -290,6 +339,24 @@
         [
           {
             "node": "201 Olusturuldu",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sinir Dolu mu?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sinir Dolu mu?": {
+      "main": [
+        [
+          {
+            "node": "409 Cok Randevu",
             "type": "main",
             "index": 0
           }

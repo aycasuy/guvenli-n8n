@@ -141,10 +141,16 @@ def olustur() -> dict:
         gonder("E-posta Gonder", "eposta", [720, 200]),
         postgres("E-posta Gonderildi", GONDERILDI, [960, 100], ref("Gonderilecek E-postalar")),
         postgres("E-posta Hatasi", HATA, [960, 300], ref("Gonderilecek E-postalar")),
+        # --- Ayrı dal (en altta, hatırlatmalardan sonra çalışır): AI asistan kayıtlarının saklama
+        # süresi. Sohbet olmayan günlerde de eski kayıtlar silinsin (db/003, agent.temizle).
+        # klinik_app sadece bu fonksiyonu çağırabilir, kayıtları okuyamaz. Hata hatırlatmaları
+        # etkilemez: dal bağımsız ve hata olursa akış devam eder.
+        dict(postgres("Agent Kayitlarini Temizle", "SELECT agent.temizle() AS silinen;", [240, 500],
+                      bir_kez=True), onError="continueRegularOutput"),
     ]
     baglanti = lambda *cikislar: {"main": [[{"node": h, "type": "main", "index": 0} for h in c] for c in cikislar]}
     connections = {
-        "Her Sabah 09:00": baglanti(["Hatirlatmalari Olustur"]),
+        "Her Sabah 09:00": baglanti(["Hatirlatmalari Olustur", "Agent Kayitlarini Temizle"]),
         "Hatirlatmalari Olustur": baglanti(["Gonderilecek SMSler", "Gonderilecek E-postalar"]),
         "Gonderilecek SMSler": baglanti(["SMS Gonder"]),
         "SMS Gonder": baglanti(["SMS Gonderildi"], ["SMS Hatasi + E-posta Yedegi"]),
