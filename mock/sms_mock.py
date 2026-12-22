@@ -33,7 +33,9 @@ import hmac
 import json
 import os
 import re
+import socket
 import sys
+import time
 import threading
 import uuid
 from collections import deque
@@ -113,6 +115,23 @@ def dogrula(kanal: str, veri: object) -> str | None:
     return None
 
 
+def nazik_kapat(baglanti: socket.socket, sure: float = 0.5, en_fazla: int = 65536) -> None:
+    """Gövdesi okunmadan reddedilen istekte bağlantıyı düzgün kapatır. Okunmamış veriyle kapatılan
+    soket RST gönderir; istemci hata mesajı yerine "bağlantı koptu" görebilir. Kalan veri en fazla
+    `sure` saniye ve `en_fazla` bayt okunup atılır (yavaş istemci burada bekletemez)."""
+    bitis = time.monotonic() + sure
+    try:
+        baglanti.shutdown(socket.SHUT_WR)
+        while en_fazla > 0 and (kalan := bitis - time.monotonic()) > 0:
+            baglanti.settimeout(kalan)
+            parca = baglanti.recv(min(en_fazla, 8192))
+            if not parca:
+                return
+            en_fazla -= len(parca)
+    except OSError:
+        pass
+
+
 def isleyici_olustur(anahtar: str, kutu: Kutu, log=None):
     """Anahtar ve kutu ile yapılandırılmış istek işleyici sınıfı döner (testler kendi
     anahtarıyla çalıştırabilsin diye)."""
@@ -162,7 +181,15 @@ def isleyici_olustur(anahtar: str, kutu: Kutu, log=None):
                 return self._yanit(204)
             return self._yanit(404, {"hata": "BULUNAMADI"})
 
+        def finish(self):
+            super().finish()
+            if self._govde_bekliyor:
+                nazik_kapat(self.connection)
+
+        _govde_bekliyor = False
+
         def do_POST(self):  # noqa: N802
+            self._govde_bekliyor = True
             kanal = {"/sms": "sms", "/eposta": "eposta"}.get(self.path)
             if kanal is None:
                 return self._yanit(404, {"hata": "BULUNAMADI"})
@@ -178,7 +205,9 @@ def isleyici_olustur(anahtar: str, kutu: Kutu, log=None):
             if self.headers.get_content_type() != "application/json":
                 return self._yanit(415, {"hata": "SADECE_JSON"})
             try:
-                veri = json.loads(self.rfile.read(uzunluk).decode("utf-8"))
+                govde = self.rfile.read(uzunluk)
+                self._govde_bekliyor = False
+                veri = json.loads(govde.decode("utf-8"))
             except (UnicodeDecodeError, ValueError, RecursionError):
                 return self._yanit(400, {"hata": "GECERSIZ_GOVDE"})
             hata = dogrula(kanal, veri)

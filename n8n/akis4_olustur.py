@@ -30,7 +30,7 @@ WITH giden AS MATERIALIZED (
   SELECT lower(btrim(rg.eposta)) AS adres
   FROM klinik.bildirimler g JOIN klinik.randevular rg ON rg.id = g.randevu_id
   WHERE g.kanal = 'eposta' AND g.durum <> 'bekliyor'
-    AND coalesce(g.gonderildi, g.olusturuldu) > now() - interval '1 day'
+    AND coalesce(g.sahiplenildi, g.gonderildi, g.olusturuldu) > now() - interval '1 day'
     AND klinik.eposta_izinli_mi(rg.eposta)
 ), kilitli AS MATERIALIZED (
   SELECT b2.id, lower(btrim(r2.eposta)) AS adres
@@ -53,7 +53,7 @@ WITH giden AS MATERIALIZED (
   UPDATE klinik.bildirimler b SET durum = 'gonderiliyor'
   FROM klinik.randevular r
   WHERE r.id = b.randevu_id AND b.durum = 'bekliyor' AND b.id IN (SELECT id FROM secilen)
-  RETURNING b.id, r.eposta AS alici, b.tur, b.mesaj
+  RETURNING b.id, lower(btrim(r.eposta)) AS alici, b.tur, b.mesaj
 )
 SELECT id, alici, tur, mesaj FROM alinan ORDER BY id;"""
 

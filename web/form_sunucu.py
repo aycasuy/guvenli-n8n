@@ -207,6 +207,23 @@ def _hata(kod: str) -> tuple[int, dict]:
     return durum, {"hata": kod if kod != "SUNUCU" else "SUNUCU_HATASI", "mesaj": mesaj}
 
 
+def nazik_kapat(baglanti: socket.socket, sure: float = 0.5, en_fazla: int = 65536) -> None:
+    """Gövdesi okunmadan reddedilen istekte bağlantıyı düzgün kapatır. Okunmamış veriyle kapatılan
+    soket RST gönderir; istemci hata mesajı yerine "bağlantı koptu" görebilir. Kalan veri en fazla
+    `sure` saniye ve `en_fazla` bayt okunup atılır (yavaş istemci burada bekletemez)."""
+    bitis = time.monotonic() + sure
+    try:
+        baglanti.shutdown(socket.SHUT_WR)
+        while en_fazla > 0 and (kalan := bitis - time.monotonic()) > 0:
+            baglanti.settimeout(kalan)
+            parca = baglanti.recv(min(en_fazla, 8192))
+            if not parca:
+                return
+            en_fazla -= len(parca)
+    except OSError:
+        pass
+
+
 def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik_klasor: Path,
                      hiz: HizSiniri, log=None, en_fazla_baglanti: int = 16, istek_suresi: float = 20.0,
                      sohbet_hedef: str | None = None, sohbet_hiz: HizSiniri | None = None,
@@ -237,6 +254,7 @@ def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik
         server_version = "randevu-form"
         sys_version = ""
         timeout = 10  # tek bir okuma en fazla 10 sn bekler
+        _govde_bekliyor = False  # POST gövdesi okunmadan yanıt verildi mi
 
         def setup(self):
             self._yer_alindi = yer.acquire(blocking=False)
@@ -261,6 +279,8 @@ def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik
             self._bekci.cancel()
             try:
                 super().finish()
+                if self._govde_bekliyor:
+                    nazik_kapat(self.connection)
             finally:
                 if self._yer_alindi:
                     yer.release()
@@ -301,6 +321,7 @@ def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik
         do_HEAD = do_GET  # noqa: N815
 
         def do_POST(self):  # noqa: N802
+            self._govde_bekliyor = True
             if self.path not in yollar:
                 return self._json(404, {"hata": "BULUNAMADI", "mesaj": "Sayfa bulunamadı."})
             yol_hedef, rota, yol_hiz, kapasite = yollar[self.path]
@@ -321,6 +342,7 @@ def isleyici_olustur(anahtar: str, hedef: str, izinli_kokenler: set[str], statik
             if uzunluk < 0 or uzunluk > EN_FAZLA_GOVDE:
                 return self._json(*_hata("BOYUT"))
             govde = self.rfile.read(uzunluk)
+            self._govde_bekliyor = False
             if not _json_nesnesi_mi(govde):
                 return self._json(*_hata("GECERSIZ_GOVDE"))
             # İstek tamamen alındı: toplam süre sınırı (yavaş istemci) burada biter. n8n'in yanıtını

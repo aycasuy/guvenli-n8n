@@ -556,3 +556,29 @@ def test_sohbet_eszamanli_sinir_mesgul_doner(ortam):
         assert "RED sebep=MESGUL yol=/api/sohbet" in loglar
     finally:
         srv.shutdown()
+
+
+def test_govdesi_okunmadan_reddedilen_istek_yaniti_hep_alir(ortam):
+    """Sunucu gövdeyi okumadan kapatınca istemci ara sıra 10053/RST görüyordu, hata mesajını değil."""
+    # Zamanlama sabit: başlıklar gider, sunucu reddeder, gövde ondan SONRA ulaşır.
+    s = socket.create_connection(("127.0.0.1", ortam[0]), timeout=5)
+    s.sendall(b"POST /api/randevu HTTP/1.1\r\nHost: x\r\nOrigin: http://kotu.test\r\nContent-Length: 3000\r\n\r\n")
+    time.sleep(0.15)
+    s.sendall(b"x" * 3000)
+    time.sleep(0.15)
+    yanit = b""
+    while parca := s.recv(4096):
+        yanit += parca
+    s.close()
+    assert b" 403 " in yanit.split(b"\r\n")[0] and b"KAYNAK" in yanit
+    assert ortam[1].istekler == []
+
+
+def test_reddedilen_yavas_istemci_baglantiyi_tutamaz(ortam):
+    s = socket.create_connection(("127.0.0.1", ortam[0]), timeout=5)
+    s.sendall(b"POST /api/randevu HTTP/1.1\r\nHost: x\r\nContent-Length: 4000\r\n\r\n")
+    bas = time.monotonic()
+    while s.recv(4096):
+        pass
+    s.close()
+    assert time.monotonic() - bas < 2

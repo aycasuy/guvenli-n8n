@@ -1,5 +1,5 @@
 # Güvenli n8n kurulumu: n8n + Postgres
-# Ayar adları n8n resmi dokümanından doğrulandı (2026-12-06, n8n 3.4.4).
+# Ayar adları n8n resmi dokümanından doğrulandı (2026-12-06, n8n 3.4.4; 2026-12-22'de 3.7.4'e yükseltildi).
 # Gerekçeler ve CVE eşleştirmesi: SECURITY.md
 
 # Proje adı sabit: volume adları (n8n_proje_db_data vb.) klasör adına/yerine bağlı kalmaz.
@@ -22,8 +22,14 @@ services:
       - ./init-data.sh:/docker-entrypoint-initdb.d/init-data.sh:ro
     # Port DIŞARI açılmaz: sadece Docker iç ağından n8n erişir.
     networks: [internal]
+    # Kök olarak başlayıp postgres kullanıcısına geçer; sadece bunun için gereken yetkiler.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     security_opt:
       - no-new-privileges:true
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 200
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h localhost -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
@@ -31,7 +37,7 @@ services:
       retries: 10
 
   n8n:
-    image: n8nio/n8n:3.4.4
+    image: n8nio/n8n:3.7.4
     restart: unless-stopped
     ports:
       # Sadece bu bilgisayardan erişilir (127.0.0.1). Ağdaki diğer cihazlar göremez.
@@ -78,6 +84,10 @@ services:
       # --- Kullanılmayan yüzeyleri kapat ---
       N8N_PUBLIC_API_DISABLED: "true"
       N8N_PUBLIC_API_SWAGGERUI_DISABLED: "true"
+      # Kullanmadığımız yerleşik AI özellikleri (n8n Assistant, Agents, MCP sunucuları ve onların OAuth sunucusu) ve dışarıdan node
+      # kurma. Kapalı özellikteki açık bizi etkilemez (ör. GHSA-892g: Assistant'ın tarayıcı araçları).
+      # Akış 3'teki AI Agent node'u bunlardan bağımsızdır. Modül adları 3.7.4 imajından doğrulandı.
+      N8N_DISABLED_MODULES: "instance-ai,agents,agent-evals,skills,knowledge,mcp,mcp-servers,mcp-discovery,mcp-registry,workflow-builder,community-packages,oauth-server"
 
       # --- Çalıştırma kayıtları (içlerinde telefon, e-posta ve X-Api-Key başlığı olur) ---
       # Kaydedilmeyen (başarılı) çalıştırmalar "silindi" işaretlenir ama veri, silme turu dönene kadar
@@ -104,8 +114,13 @@ services:
     volumes:
       - n8n_data:/home/node/.n8n
     networks: [internal, egress, saglayici, form_ag]
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    # Bir akış kontrolden çıkarsa bilgisayarı kilitlemesin (normal kullanım ~500 MB, ~45 süreç).
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 300
     depends_on:
       postgres:
         condition: service_healthy

@@ -47,7 +47,12 @@ CREATE TABLE IF NOT EXISTS klinik.bildirimler (
 );
 
 -- Durum değerleri. Tablo önceden (3 durumla) oluşturulmuşsa da güncellenir: tekrar çalıştırılabilir.
-ALTER TABLE klinik.bildirimler ALTER COLUMN durum TYPE varchar(12);
+-- (Tür sadece gerekiyorsa değişir: db/004'teki tetikleyici bu sütuna bağlıyken ALTER TYPE hata verir.)
+DO $$ BEGIN
+    IF (SELECT atttypmod FROM pg_attribute WHERE attrelid = 'klinik.bildirimler'::regclass AND attname = 'durum') <> 12 + 4 THEN
+        ALTER TABLE klinik.bildirimler ALTER COLUMN durum TYPE varchar(12);
+    END IF;
+END $$;
 ALTER TABLE klinik.bildirimler DROP CONSTRAINT IF EXISTS bildirimler_durum_check;
 ALTER TABLE klinik.bildirimler DROP CONSTRAINT IF EXISTS bildirim_durum_gecerli;
 ALTER TABLE klinik.bildirimler ADD CONSTRAINT bildirim_durum_gecerli
@@ -61,6 +66,10 @@ ALTER TABLE klinik.bildirimler ADD CONSTRAINT bildirim_tur_kanal CHECK (
     OR (tur = 'hatirlatma' AND kanal IN ('sms', 'eposta'))
     OR (tur = 'onay' AND kanal = 'eposta')  -- randevu onayı: sadece izinli adreslere (db/004)
 );
+
+-- Göndericinin satırı aldığı an (trigger yazar). E-posta tavanı buna göre sayılır (db/004):
+-- olusturuldu'ya bakılsaydı uzun beklemiş bir satır, gönderildiği an sayımdan düşerdi.
+ALTER TABLE klinik.bildirimler ADD COLUMN IF NOT EXISTS sahiplenildi timestamptz;
 
 -- Gönderici akışı için: bekleyen bildirimleri hızlı bulmak.
 CREATE INDEX IF NOT EXISTS bildirimler_bekleyen_idx
@@ -101,6 +110,7 @@ BEGIN
     END IF;
     NEW.durum := 'bekliyor';
     NEW.gonderildi := NULL;
+    NEW.sahiplenildi := NULL;
     NEW.olusturuldu := now();
     RETURN NEW;
 END;
@@ -122,6 +132,8 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'izin verilmeyen durum geçişi' USING ERRCODE = 'insufficient_privilege';
     END IF;
+    NEW.sahiplenildi := CASE WHEN OLD.durum = 'bekliyor' AND NEW.durum <> 'bekliyor' THEN now()
+                             ELSE OLD.sahiplenildi END;
     IF NEW.durum = 'gonderildi' AND OLD.durum <> 'gonderildi' THEN
         NEW.gonderildi := now();
     ELSIF NEW.durum <> 'gonderildi' THEN

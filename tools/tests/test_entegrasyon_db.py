@@ -208,10 +208,11 @@ def test_telefon_basina_en_fazla_uc_aktif_randevu():
     tel = "+905990009999"
     vakalar = [{**v, "telefon": tel, "randevu_zamani": z} for v, z in zip(vakalar, zamanlar)]
     sql = ["BEGIN;", "UPDATE klinik.randevular SET durum = 'iptal' WHERE durum = 'aktif';",
-           # Geçmişteki aktif randevu sayılmaz (admin olmayan rol geçmiş tarih ekleyebilir; sınır
-           # sadece gelecek randevular için).
+           # Geçmişteki aktif randevu sayılmaz; sınır sadece gelecek randevular için. (Geçmiş kaydı
+           # yönetici ekler: klinik_app geçmişe randevu yazamaz.)
+           "RESET ROLE;",
            "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani,"
-           f" kvkk_onay) VALUES ('Test Kisi', '{tel}', 'Pamuk', 'kedi', '2026-01-05 10:00+03', true);"]
+           f" kvkk_onay) VALUES ('Test Kisi', '{tel}', 'Pamuk', 'kedi', '2026-01-05 10:00+03', true);", "SET ROLE klinik_app;"]
     for i, v in enumerate(vakalar[:3]):
         sql.append(_insert(f"r{i}", v))
     sql.append(_insert("dorduncu", vakalar[3]))
@@ -410,7 +411,7 @@ def test_gercek_eposta_sadece_izinli_adrese():
 
 def test_izinli_adrese_benzeyenler_izinli_degil():
     benzer = ["izinli+x@ornek.test", "iz.inli@ornek.test", "izinli@ornek.test.kotu.test", "xizinli@ornek.test",
-              "\u0456zinli@ornek.test", "izinli\u200b@ornek.test", "izinli@ornek.test,kurban@ornek.test", "%", "", None]
+              "\u0456zinli@ornek.test", "\u0130zinli@ornek.test", "izinl\u0130@ornek.test", "izinli@ornek.test\u0130", "izinli\u200b@ornek.test", "izinli@ornek.test,kurban@ornek.test", "%", "", None]
     sql = ["BEGIN;", "INSERT INTO klinik.eposta_izinli (eposta) VALUES ('izinli@ornek.test');",
            "SET LOCAL ROLE klinik_app;",
            *(f"SELECT klinik.eposta_izinli_mi({fd.sql_metin(a)});" for a in ["IZINLI@ornek.test", *benzer]), "ROLLBACK;"]
@@ -444,3 +445,58 @@ SET LOCAL ROLE klinik_app;
     assert turlar(q, 1, 3) == [5, 0, 0]                                  # tek kişi: en fazla 5
     assert turlar(q, 3, 5) == [5, 5, 5, 0, 0]                            # 3 kişi: tur başına 5, toplam 15
     assert turlar(q.replace("<= 50\n", "<= 7\n"), 3, 3) == [5, 2, 0]     # genel tavan tur ortasında dolar
+
+
+@pytest.mark.parametrize("yalitim", ["READ COMMITTED", "REPEATABLE READ"])
+def test_eposta_tavani_ust_uste_binen_iki_turda_asilmaz(yalitim):
+    """Saldırı testinde bulundu: ilk tur bitmeden başlayan ikinci tur, ilkinin gönderimlerini göremiyordu.
+    Veri gerçekten kaydedilmeli; canlı Akış 4 görmesin diye geçici bir veritabanı kullanılır."""
+    import json
+    import threading
+    akis4 = json.loads((KOK / "n8n" / "akis4_gmail.json").read_text(encoding="utf-8"))
+    [q] = [n["parameters"]["query"] for n in akis4["nodes"] if n["name"] == "Bekleyen Gercek E-postalar"]
+    db = f"klinik_test_{os.getpid()}"
+
+    def calistir(komut: str, girdi: str = "") -> str:
+        r = subprocess.run(["docker", "compose", "exec", "-T", "postgres", "sh", "-c", komut], input=girdi,
+                           capture_output=True, text=True, encoding="utf-8", cwd=KOK, timeout=60)
+        return r.stdout + r.stderr
+
+    baglan = f'psql -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d {db}'
+    ekle = """INSERT INTO klinik.randevular (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay)
+SELECT 'Test Kisi', '+90599020' || lpad(i::text, 4, '0'), 'sel@ornek.test', 'Pamuk', 'kedi',
+  (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '7 day' * (1 + i / 10)
+   + interval '10 hour' + (i % 10) * interval '30 minute') AT TIME ZONE 'Europe/Istanbul', true
+FROM generate_series({0}, {1}) i;
+INSERT INTO klinik.bildirimler (randevu_id, tur, kanal) SELECT id, 'onay', 'eposta' FROM klinik.randevular r
+WHERE NOT EXISTS (SELECT 1 FROM klinik.bildirimler b WHERE b.randevu_id = r.id);"""
+    try:
+        cikti = calistir(f'createdb -U "$POSTGRES_USER" {db} && pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" '
+                         f'--schema-only -n klinik | {baglan}')
+        assert "ERROR" not in cikti, cikti
+        cikti = calistir(baglan, "INSERT INTO klinik.eposta_kilit VALUES (true); INSERT INTO klinik.eposta_izinli (eposta) VALUES ('sel@ornek.test');" + ekle.format(0, 7))
+        assert "ERROR" not in cikti, cikti
+        ilk: list[str] = []
+        t = threading.Thread(target=lambda: ilk.append(calistir(
+            baglan, f"BEGIN ISOLATION LEVEL {yalitim}; SET LOCAL ROLE klinik_app;\n{q}\nSELECT pg_sleep(4); COMMIT;")))
+        t.start()
+        # İlk tur satırları sahiplenip beklerken yeni e-postalar gelir ve ikinci tur başlar.
+        for _ in range(30):
+            if "1" in calistir(baglan, "SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'PgSleep' "
+                                       "AND datname = current_database();"):
+                break
+        else:
+            raise AssertionError("ilk tur beklemeye geçmedi")
+        ikinci = calistir(baglan, ekle.format(8, 15) + f"\nBEGIN ISOLATION LEVEL {yalitim}; SET LOCAL ROLE klinik_app;\n{q}\nCOMMIT;")
+        t.join()
+        assert ilk[0].count("sel@ornek.test") == 5, ilk
+        assert ikinci.count("sel@ornek.test") == 0, ikinci
+        # REPEATABLE READ eski görüntüyle sayacağı için hata verip durmalı (e-posta gitmez).
+        assert ("could not serialize" in ikinci) == (yalitim == "REPEATABLE READ"), ikinci
+        assert calistir(baglan, "SELECT count(*) FROM klinik.bildirimler WHERE durum = 'gonderiliyor';").strip() == "5"
+        # 24 saat, satırın oluşturulduğu değil sahiplenildiği andan sayılır.
+        eski = calistir(baglan, "UPDATE klinik.bildirimler SET olusturuldu = now() - interval '25 hours' "
+                                f"WHERE durum = 'gonderiliyor'; BEGIN; SET LOCAL ROLE klinik_app;\n{q}\nCOMMIT;")
+        assert "ERROR" not in eski and eski.count("sel@ornek.test") == 0, eski
+    finally:
+        calistir(f'dropdb --force --if-exists -U "$POSTGRES_USER" {db}')

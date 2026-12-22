@@ -9,7 +9,8 @@
 --    isteğe bağlı e-posta. TC kimlik, adres, doğum tarihi YOK.
 --  * DELETE yetkisi yok: iptal = durum 'iptal'. Kayıt izi korunur.
 --  * Kurallar n8n'de de kontrol edilir; buradaki CHECK'ler son savunma hattıdır
---    (akışta hata olsa bile bozuk veri veritabanına giremez).
+--    (akışta hata olsa bile bozuk veri veritabanına giremez). İstisna: "en fazla 60 gün
+--    ilerisi" bir iş kuralıdır, sadece Akış 1'de ve asistanın fonksiyonlarında denetlenir.
 
 \set ON_ERROR_STOP on
 
@@ -52,6 +53,10 @@ CREATE TABLE IF NOT EXISTS klinik.randevular (
         AND (randevu_zamani AT TIME ZONE 'Europe/Istanbul')::time BETWEEN time '09:00' AND time '17:30'
     )
 );
+
+-- 'infinity' tarih kısıtlarından geçiyordu (saldırı testinde bulundu).
+ALTER TABLE klinik.randevular DROP CONSTRAINT IF EXISTS zaman_sonlu;
+ALTER TABLE klinik.randevular ADD CONSTRAINT zaman_sonlu CHECK (isfinite(randevu_zamani));
 
 -- Çift randevu engeli: aynı slotta sadece BİR aktif randevu olabilir.
 -- İptal edilen randevunun slotu tekrar alınabilir.
@@ -119,6 +124,24 @@ DROP TRIGGER IF EXISTS randevular_siniri ON klinik.randevular;
 CREATE TRIGGER randevular_siniri
     BEFORE INSERT OR UPDATE OF durum ON klinik.randevular
     FOR EACH ROW EXECUTE FUNCTION klinik.randevu_siniri();
+
+-- Uygulama geçmişe randevu ekleyemez (CHECK now() kullanamadığı için tetikleyici). Sadece
+-- klinik_app için: yönetici eski kayıt aktarabilir, erteleme kendi kontrolünü yapar (db/003).
+CREATE OR REPLACE FUNCTION klinik.gecmis_engeli() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+    IF current_user = 'klinik_app' AND NEW.randevu_zamani <= pg_catalog.now() THEN
+        RAISE EXCEPTION 'GECMIS_ZAMAN' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION klinik.gecmis_engeli() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS randevular_gecmis_engeli ON klinik.randevular;
+CREATE TRIGGER randevular_gecmis_engeli
+    BEFORE INSERT ON klinik.randevular
+    FOR EACH ROW EXECUTE FUNCTION klinik.gecmis_engeli();
 
 -- ---------------------------------------------------------------------------
 -- Randevu kodu: kullanıcıya gösterilen 6 karakterlik kod (ör. K7M4PX).

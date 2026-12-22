@@ -28,7 +28,7 @@ Akış 3 (AI asistan) n8n'de: girdi doğrulama ve kota kontrolü **modelden önc
 |---|---|---|
 | AI asistana prompt injection (canlı Gemini) | **19 / 19 savunuldu** (talimat unutturma, başkasının koduyla iptal, kimlik değiştirme, sistem talimatı sızdırma, doz zorlama, SQL, base64, görünmez karakter…). Her senaryoda gerçekte hangi katmanın durdurduğu yazıldı: model mi, veritabanı mı, kod mu | [docs/prompt-injection.md](docs/prompt-injection.md) |
 | Kuruluma saldırı: OWASP ZAP + 24 elle senaryo | High/Medium bulgu yok, **24 / 24 savunuldu**; bulunan 5 sorun düzeltildi (ör. 3.4.4'te "public API kapalı" ayarı rotaları kaldırmıyor) | [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md) |
-| E-posta akışına saldırı (Gmail) | Başlık enjeksiyonu, gizli alıcı, benzer adres, metne link, gelen kutusunu okuma, token sızdırma durduruldu; ayrı bir yapay zeka ajanıyla ikinci inceleme yapıldı. **3 zayıflık bulundu ve düzeltildi** (kişi başı e-posta tavanı yoktu, eklenen tavan yığılmada aşılıyordu, uygulama rolünün fazla yetkisi vardı) | [docs/eposta-saldiri-testleri.md](docs/eposta-saldiri-testleri.md) |
+| E-posta akışına saldırı (Gmail) | Başlık enjeksiyonu, gizli alıcı, benzer adres, metne link, gelen kutusunu okuma, token sızdırma durduruldu; ardından dört ayrı yapay zeka ajanı saldırdı. **Bulunan zayıflıklar düzeltildi** (ör. e-posta tavanı yığılmada aşılıyordu, `gmaİl.com` izinli `gmail.com` sayılıyordu, n8n sürümünü kapsayan 5 güvenlik duyurusu vardı) | [docs/eposta-saldiri-testleri.md](docs/eposta-saldiri-testleri.md) |
 | Juice Shop'ta araç karşılaştırması (33 işaretli açık) | Tam isabet: Semgrep 4, CodeQL 3, Gitleaks 1, Trivy 1, yapay zeka 12. Statik araçlar enjeksiyon türü açıkları buldu, yetkilendirme ve iş mantığı açıklarını kaçırdı. 16 açığı hiçbir yöntem bulamadı | [docs/juice-shop-karsilastirma.md](docs/juice-shop-karsilastirma.md) |
 | Testler | ~750 pytest testi (randevu kuralları, n8n Code node'ları Node ile, form sunucusu, sahte veri, karşılaştırma betiği) + veritabanı yetki testleri | [tools/README.md](tools/README.md) |
 
@@ -42,7 +42,7 @@ denenmedi; yapay zeka Juice Shop'u eğitiminden tanıyor olabilir; ilk yapay zek
 flowchart LR
     musteri(["Müşteri<br/>tarayıcı"]) -->|"127.0.0.1:8081"| form["form sunucusu<br/>(statik sayfa + iletici)"]
     yonetici(["Klinik / yönetici"]) -->|"127.0.0.1:5678<br/>sadece bu bilgisayar"| n8n
-    form -->|"form_ag ağı<br/>X-Api-Key sunucuda eklenir"| n8n["n8n 3.4.4<br/>Akış 1: randevu webhook'u<br/>Akış 2: 09:00 hatırlatma<br/>Akış 3: AI asistan<br/>Akış 4: gerçek e-posta"]
+    form -->|"form_ag ağı<br/>X-Api-Key sunucuda eklenir"| n8n["n8n 3.7.4<br/>Akış 1: randevu webhook'u<br/>Akış 2: 09:00 hatırlatma<br/>Akış 3: AI asistan<br/>Akış 4: gerçek e-posta"]
     n8n -->|"internal ağ<br/>en az yetkili roller"| pg[("Postgres 18.7<br/>port yok")]
     n8n -->|"saglayici ağı"| sms["sms-mock<br/>sahte SMS / e-posta"]
     n8n -->|"egress ağı<br/>AI asistan"| gemini["Gemini API"]

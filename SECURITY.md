@@ -1,7 +1,7 @@
 # Güvenlik Notları (taslak, Hafta 1)
 
 Bu belge, kurulumda alınan her önlemin **hangi riski** azalttığını açıklar.
-Ayar adları ve varsayılanları n8n'in resmi dokümanından doğrulandı (2026-12-06, n8n **3.4.4**).
+Ayar adları ve varsayılanları n8n'in resmi dokümanından doğrulandı (2026-12-06, n8n 3.4.4). 2026-12-22'de **3.7.4**'e yükseltildi; "3.4.4" yazan gözlemler o sürümde yapıldı.
 
 > Kapsam: tek kişilik, yerel (localhost) bir demo kurulumu. İnternete açık bir üretim sistemi için
 > ek önlemler gerekir (HTTPS, reverse proxy, WAF, yedekleme, izleme). Bkz. "Bilinen sınırlar".
@@ -19,13 +19,19 @@ Ayar adları ve varsayılanları n8n'in resmi dokümanından doğrulandı (2026-
 
 | Açık | CVSS | Ön koşul | Düzeltildiği sürüm | Bu kurulumdaki önlem |
 |---|---|---|---|---|
-| **CVE-2026-21858 "Ni8mare"**: Form webhook'unda Content-Type karışıklığı ile sunucudaki dosyaları okuma; araştırmacılar bunu admin oturumu sahteleme ve komut çalıştırmaya zincirledi | 10.0 | **Kimlik doğrulama yok**; ağdan erişilebilen ve dosya işleyen bir Form akışı | 1.121.0 | 3.4.4 kullanılıyor; port sadece `127.0.0.1`; `executeCommand`/`readWriteFile`/`localFileTrigger` kapalı (zincirin son halkaları); `N8N_BLOCK_FILE_ACCESS_TO_N8N_FILES=true` |
+| **CVE-2026-21858 "Ni8mare"**: Form webhook'unda Content-Type karışıklığı ile sunucudaki dosyaları okuma; araştırmacılar bunu admin oturumu sahteleme ve komut çalıştırmaya zincirledi | 10.0 | **Kimlik doğrulama yok**; ağdan erişilebilen ve dosya işleyen bir Form akışı | 1.121.0 | 3.7.4 kullanılıyor; port sadece `127.0.0.1`; `executeCommand`/`readWriteFile`/`localFileTrigger` kapalı (zincirin son halkaları); `N8N_BLOCK_FILE_ACCESS_TO_N8N_FILES=true` |
 | **CVE-2025-68613**: İfade değerlendirmesinde yetersiz izolasyon ile n8n süreci yetkisinde kod çalıştırma (CISA KEV listesinde) | 8.8 (NVD) / 9.9 (GitHub) | Akış oluşturma/düzenleme yetkisi | 1.120.4 / 1.121.1 / 1.122.0 | Güncel sürüm; tek kullanıcı (sahip); env erişimi kapalı |
 | **CVE-2026-25049**: 68613 yamasının **atlatılması**; ifadelerle sistem komutu çalıştırma | 9.9 | Akış düzenleme yetkisi | 1.123.17 / 2.5.2 | Güncel sürüm; aynı yetki kısıtı |
 | **CVE-2025-68668**: Python Code node (Pyodide) sandbox kaçışı | 9.9 | Akış düzenleme yetkisi | 2.0.0 | Güncel sürüm (2.0+ ile task runner tabanlı sandbox varsayılan) |
 | **CVE-2026-21877**: Git node ile keyfi dosya yazma ile RCE | 9.9 | Kimliği doğrulanmış kullanıcı | 1.121.3 | Güncel sürüm; `n8n-nodes-base.git` kapalı; `N8N_GIT_NODE_DISABLE_BARE_REPOS=true` |
 | **GHSA-9p7v-45m2-wxgj**: Eski Function / Function Item / LangChain Code node'ları ana süreçte kod çalıştırıyor | 8.7 (CVSS 4.0) | Akış düzenleme yetkisi | 2.42.6 / 2.43.3 / 3.0.1 | Güncel sürüm; bu üç node `NODES_EXCLUDE` ile kapalı |
-| **GHSA-w6f8-8qh4-h3j4**: İfade sandbox'ından (V8 isolate) ana sürece kaçış | 7.7 (CVSS 4.0) | Akış oluşturup çalıştırabilme | 3.4.0 | 3.4.4 kullanılıyor |
+| **GHSA-w6f8-8qh4-h3j4**: İfade sandbox'ından (V8 isolate) ana sürece kaçış | 7.7 (CVSS 4.0) | Akış oluşturup çalıştırabilme | 3.4.0 | 3.7.4 kullanılıyor |
+| **[GHSA-wmc2-39vm-5q69](https://github.com/n8n-io/n8n/security/advisories/GHSA-wmc2-39vm-5q69)**: Rename Keys, Aggregate, Edit Fields, Merge gibi node'larda prototype pollution ile sunucuda kod çalıştırma | Yüksek (GitHub) | Akış oluşturma yetkisi | 3.5.6 / 3.6.1 | **3.4.4 etkileniyordu**; 3.7.4'e yükseltildi |
+| **[CVE-2026-154447](https://github.com/n8n-io/n8n/security/advisories/GHSA-crff-57pm-j5ph)**: Credential alanındaki ifadeyle kalıcı XSS | Yüksek (GitHub) | Credential oluşturma/paylaşma yetkisi | 3.5.6 / 3.6.1 | **3.4.4 etkileniyordu**; yükseltildi; tek kullanıcı |
+| **[CVE-2026-154448](https://github.com/n8n-io/n8n/security/advisories/GHSA-3jgj-pgcx-f7g2)**: OAuth geri dönüş adresinde padding oracle ile şifreli veriyi çözme | Orta (GitHub) | **Giriş gerekmez**; önce şifreli bir değer ele geçirilmeli | 3.5.6 / 3.6.1 | **3.4.4 etkileniyordu**; yükseltildi; port sadece `127.0.0.1` |
+| **[GHSA-fjj8-gr6h-jqvj](https://github.com/n8n-io/n8n/security/advisories/GHSA-fjj8-gr6h-jqvj)** (ikon adresinden paket dosyası okuma) ve **[GHSA-892g-7hjg-m9qv](https://github.com/n8n-io/n8n/security/advisories/GHSA-892g-7hjg-m9qv)** (n8n Assistant tarayıcı araçları) | Orta (GitHub) | Giriş yapmış kullanıcı / Assistant kullanımı | 3.5.6 / 3.6.1 | **3.4.4 etkileniyordu**; yükseltildi; Assistant modülü kapalı |
+
+**Güncelleme dersi:** 3.4.4 kurulduktan birkaç gün sonra bu beş duyuru yayımlandı. Sürümü sabitlemek yetmiyor, duyuru listesi düzenli kontrol edilmeli: `gh api --paginate "repos/n8n-io/n8n/security-advisories?per_page=100&state=published"` (2026-12-22'de 254 duyuru sürüm aralığıyla karşılaştırıldı; 3.7.4 için açık kalan yok).
 
 **Ders:** İfade sandbox'ı kaçışları üst üste geldi (68613 → 25049 → w6f8). Yani "akışı düzenleyebilen kişi sunucuyu ele geçirebilir" varsayımıyla hareket etmek gerekir.
 Asıl savunma şunlar: **sürümü güncel tutmak**, **düzenleme yetkisini sadece güvenilir kişilere vermek** ve **ele geçirilme durumunda hasarı sınırlamak**
@@ -35,10 +41,12 @@ Advisory'lerin kendisi de geçici önlemlerin riski "tamamen ortadan kaldırmad�
 ## Uygulanan ayarlar
 
 ### Docker / ağ
-- **Sabit imaj sürümleri** (`n8nio/n8n:3.4.4`, `postgres:18.7-alpine`): `latest` etiketi habersiz major yükseltme yapabilir ve tekrarlanabilirliği bozar. Güncelleme bilinçli yapılır: sürüm notları ve advisory'ler okunur, etiket değiştirilir.
+- **Sabit imaj sürümleri** (`n8nio/n8n:3.7.4`, `postgres:18.7-alpine`): `latest` etiketi habersiz major yükseltme yapabilir ve tekrarlanabilirliği bozar. Güncelleme bilinçli yapılır: sürüm notları ve advisory'ler okunur, etiket değiştirilir.
 - **Port sadece `127.0.0.1:5678`**: Panel ve webhook'lar yerel ağdan bile erişilemez. Ni8mare gibi kimlik doğrulamasız açıkların ön koşulu "ağdan erişim"dir.
 - **Postgres'in portu dışarıya hiç açılmaz** ve `internal: true` ağdadır (dış dünyaya çıkışı yoktur).
 - **`no-new-privileges`**: Konteyner içindeki bir süreç setuid ile yetki yükseltemez.
+- **`cap_drop: ALL`, bellek ve süreç sınırı** bütün konteynerlerde. Postgres'e sadece başlangıçta kullanıcı değiştirmek için gereken beş yetki geri verildi.
+- **Kullanılmayan n8n modülleri kapalı** (`N8N_DISABLED_MODULES`): n8n Assistant, Agents, MCP sunucuları, OAuth sunucusu, dışarıdan node kurma.
 
 ### Veritabanı
 - n8n, superuser ile değil, `init-data.sh` ile oluşturulan **ayrı ve yetkisiz bir kullanıcıyla** bağlanır (en az yetki ilkesi).
@@ -140,7 +148,8 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 | `klinik` şemasında tablo oluşturma, geçici tablo oluşturma | red | ✅ |
 | INSERT ile `durum`, `takip_kodu` ya da `kisa_kod` belirleme; randevu kodunu değiştirme | red | ✅ |
 | Randevu okuma, sözleşme alanlarıyla ekleme | izin | ✅ |
-| Randevu durumunu değiştirme (iptal) | red | ✅ |
+| Randevu durumunu değiştirme (iptal), e-posta kilidini tutma | red | ✅ |
+| Geçmişe ya da `infinity` tarihine randevu ekleme | kısıt ihlali | ✅ |
 | Bildirim silme, metnini değiştirme ya da INSERT'te metin yazma, durumunu/gönderim zamanını elle belirleme | red | ✅ |
 | Gönderilmiş, hatalı ya da sahiplenilmiş (`gonderiliyor`) bildirimi `bekliyor`a geri alma (tekrar gönderim) | red | ✅ |
 | Eski `hatirlatma_gonderildi` sütununa yazma | red | ✅ |
@@ -244,7 +253,7 @@ Her dakika → Bekleyen Gercek E-postalar (SAHİPLEN, sadece izinli adresler) �
 - **Ayrı hesap:** Kişisel Gmail değil, sadece bu demo için açılmış bir hesap bağlı.
 - **Alıcı izin listesi:** Formdaki e-posta doğrulanmıyor; biri başkasının adresini yazabilir. Gerçek e-posta sadece `klinik.eposta_izinli` tablosundaki adreslere gider. Liste boşken hiçbir şey gönderilmez. `klinik_app` listeyi okuyamaz ve değiştiremez, sadece "bu adres izinli mi?" diye sorabilir (yetki testlerinde). Diğer adresler Akış 2'de sahte sağlayıcıda kalır.
 - **Metin veritabanından:** Konu sabit; metinde sadece tarih, saat ve randevu kodu var. Müşterinin yazdığı hiçbir şey e-postaya girmez.
-- **Tavan:** Son 24 saatte kişi başı 5, toplam 50 e-posta; tur başına 5. Tavan bekleyen yığılmada da geçerli: ilk sürümü tek turda aşılabiliyordu, ikinci inceleme buldu ([docs/eposta-saldiri-testleri.md](docs/eposta-saldiri-testleri.md)).
+- **Tavan:** Son 24 saatte kişi başı 5, toplam 50 e-posta; tur başına 5. Hem akışın sorgusunda hem veritabanı tetikleyicisinde (`klinik.eposta_tavani`) uygulanır; bekleyen yığılmada ve üst üste binen çalıştırmalarda da geçerli. Bu iki durum saldırı testlerinde bulundu ([docs/eposta-saldiri-testleri.md](docs/eposta-saldiri-testleri.md)).
 - **Credential:** *Allowed HTTP Request Domains* = **None**; bir HTTP Request node'u bu izni kullanamaz.
 - **En fazla bir kez:** Akış 2 ile aynı sahiplenme düzeni.
 
