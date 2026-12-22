@@ -7,7 +7,8 @@ Her sabah 09:00 (Europe/Istanbul):
      sonraki (elle) çalıştırma eksiği tamamlar.
   2. Bekleyen SMS'leri SAHİPLEN ("gonderiliyor"), sonra gönder. Başarılı -> "gonderildi".
      Hata -> "hata" + e-postası olan müşteri için "hatırlatma / eposta" satırı (yedek kanal).
-  3. Bekleyen e-postaları aynı şekilde sahiplenip gönder.
+  3. Bekleyen e-postaları aynı şekilde sahiplenip sahte sağlayıcıya gönder. İzin listesindeki
+     (gerçek) adreslerin e-postasını bu akış değil, Akış 4 (Gmail) gönderir.
 
 Önce sahiplen, sonra gönder: aynı anda iki çalıştırma (ör. 09:00 + elle) aynı satırı alamaz;
 gönderimden sonra çöken bir çalıştırmanın satırı "gonderiliyor"da kalır, tekrar gönderilmez.
@@ -25,6 +26,8 @@ KLASOR = Path(__file__).resolve().parent
 DB_CRED = {"postgres": {"id": "8NFGGIwHbRITf2Ft", "name": "Klinik DB (klinik_app)"}}
 SMS_CRED = {"httpHeaderAuth": {"id": "E6mLKptVDpBEnmtc", "name": "SMS Mock Anahtari"}}
 SAGLAYICI = "http://sms-mock:8080"
+# İzin listesindeki adreslere gerçek e-posta gider (Akış 4, Gmail); bu akış onları almaz.
+GERCEK_DEGIL = "\n        AND NOT klinik.eposta_izinli_mi(r2.eposta)"
 EN_FAZLA = 200  # bir çalıştırmada kanal başına en fazla gönderim (kaçak döngüye karşı tavan)
 
 # "Yarının sonu" (İstanbul saatiyle). Pencere: şimdiden yarın gece yarısına kadar.
@@ -42,7 +45,7 @@ WHERE durum = 'aktif'
 ON CONFLICT DO NOTHING;"""
 
 
-def sahiplen(kanal: str, alici: str) -> str:
+def sahiplen(kanal: str, alici: str, ek_kosul: str = "") -> str:
     return f"""-- Gönderilmeyi bekleyen {kanal} hatırlatmalarını SAHİPLEN ("gonderiliyor") ve döndür.
 -- FOR UPDATE SKIP LOCKED + "durum = 'bekliyor'" yeniden kontrolü: aynı anda çalışan iki akış
 -- aynı satırı alamaz. İptal edilen ya da saati geçmiş randevuya mesaj gitmez.
@@ -58,7 +61,7 @@ WITH alinan AS (
       FROM klinik.bildirimler b2
       JOIN klinik.randevular r2 ON r2.id = b2.randevu_id
       WHERE b2.tur = 'hatirlatma' AND b2.kanal = '{kanal}' AND b2.durum = 'bekliyor'
-        AND r2.durum = 'aktif' AND r2.{alici} IS NOT NULL
+        AND r2.durum = 'aktif' AND r2.{alici} IS NOT NULL{ek_kosul}
         AND r2.randevu_zamani > now()
         AND r2.randevu_zamani < {YARIN_SONU}
       ORDER BY b2.id
@@ -137,7 +140,7 @@ def olustur() -> dict:
         postgres("SMS Gonderildi", GONDERILDI, [960, -300], ref("Gonderilecek SMSler")),
         postgres("SMS Hatasi + E-posta Yedegi", SMS_HATA_YEDEK, [960, -100], ref("Gonderilecek SMSler")),
         # --- 2. aşama: e-posta (altta). SMS aşamasında oluşan yedekleri de görür.
-        postgres("Gonderilecek E-postalar", sahiplen("eposta", "eposta"), [480, 200], bir_kez=True),
+        postgres("Gonderilecek E-postalar", sahiplen("eposta", "eposta", GERCEK_DEGIL), [480, 200], bir_kez=True),
         gonder("E-posta Gonder", "eposta", [720, 200]),
         postgres("E-posta Gonderildi", GONDERILDI, [960, 100], ref("Gonderilecek E-postalar")),
         postgres("E-posta Hatasi", HATA, [960, 300], ref("Gonderilecek E-postalar")),

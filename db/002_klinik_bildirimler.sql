@@ -59,6 +59,7 @@ ALTER TABLE klinik.bildirimler DROP CONSTRAINT IF EXISTS bildirim_tur_kanal;
 ALTER TABLE klinik.bildirimler ADD CONSTRAINT bildirim_tur_kanal CHECK (
     (tur IN ('yeni_randevu', 'iptal') AND kanal = 'klinik')
     OR (tur = 'hatirlatma' AND kanal IN ('sms', 'eposta'))
+    OR (tur = 'onay' AND kanal = 'eposta')  -- randevu onayı: sadece izinli adreslere (db/004)
 );
 
 -- Gönderici akışı için: bekleyen bildirimleri hızlı bulmak.
@@ -84,6 +85,13 @@ BEGIN
         NEW.mesaj := format('Randevu iptal edildi: %s, %s (%s). Kod: %s',
             to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI'),
             r.hayvan_adi, r.hayvan_turu, r.kisa_kod);
+    ELSIF NEW.tur = 'onay' THEN
+        -- Müşteriye gider: hatırlatma gibi, sadece veritabanının ürettiği değerler.
+        NEW.mesaj := format('Veteriner randevunuz alındı: %s saat %s. Kod: %s. '
+            'Bu randevuyu siz almadıysanız bu mesajı dikkate almayın.',
+            to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY'),
+            to_char(r.randevu_zamani AT TIME ZONE 'Europe/Istanbul', 'HH24:MI'),
+            r.kisa_kod);
     ELSE
         -- Sadece veritabanının ürettiği değerler: tarih, saat, randevu kodu (bkz. tasarım kararları).
         NEW.mesaj := format('Hatırlatma: %s saat %s veteriner randevunuz var. Kod: %s',

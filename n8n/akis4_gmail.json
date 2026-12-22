@@ -1,0 +1,166 @@
+{
+  "name": "Akis 4 - Gercek E-posta (Gmail)",
+  "nodes": [
+    {
+      "name": "Her Dakika",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Bekleyen Gercek E-postalar",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Sadece izin listesindeki adresler, gelecekteki aktif randevular, son 1 günün bildirimleri.\n-- Son 24 saatte 50 e-posta gittiyse yenisi alınmaz (sonraki turlarda denenir).\nWITH alinan AS (\n  UPDATE klinik.bildirimler b SET durum = 'gonderiliyor'\n  FROM klinik.randevular r\n  WHERE r.id = b.randevu_id\n    AND b.durum = 'bekliyor'\n    AND b.id IN (\n      SELECT b2.id\n      FROM klinik.bildirimler b2\n      JOIN klinik.randevular r2 ON r2.id = b2.randevu_id\n      WHERE b2.kanal = 'eposta' AND b2.tur IN ('onay', 'hatirlatma') AND b2.durum = 'bekliyor'\n        AND b2.olusturuldu > now() - interval '1 day'\n        AND r2.durum = 'aktif' AND r2.randevu_zamani > now()\n        AND klinik.eposta_izinli_mi(r2.eposta)\n        AND (SELECT count(*) FROM klinik.bildirimler g WHERE g.kanal = 'eposta'\n             AND g.gonderildi > now() - interval '1 day') < 50\n      ORDER BY b2.id\n      LIMIT 5\n      FOR UPDATE OF b2 SKIP LOCKED\n    )\n  RETURNING b.id, r.eposta AS alici, b.tur, b.mesaj\n)\nSELECT id, alici, tur, mesaj FROM alinan ORDER BY id;",
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Gmail Gonder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "F8K2GvIueYBWyoP3",
+          "name": "Klinik Gmail (sadece gonderme)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.alici }}",
+        "subject": "={{ $json.tur === 'onay' ? 'Randevunuz alındı' : 'Randevu hatırlatması' }}",
+        "emailType": "text",
+        "message": "={{ $json.mesaj }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "name": "Gonderildi",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        720,
+        -100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE klinik.bildirimler SET durum = 'gonderildi' WHERE id = $1 AND durum = 'gonderiliyor';",
+        "options": {
+          "queryReplacement": "={{ [ $('Bekleyen Gercek E-postalar').item.json.id ] }}"
+        }
+      }
+    },
+    {
+      "name": "Hata",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        720,
+        100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8NFGGIwHbRITf2Ft",
+          "name": "Klinik DB (klinik_app)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE klinik.bildirimler SET durum = 'hata' WHERE id = $1 AND durum = 'gonderiliyor';",
+        "options": {
+          "queryReplacement": "={{ [ $('Bekleyen Gercek E-postalar').item.json.id ] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Her Dakika": {
+      "main": [
+        [
+          {
+            "node": "Bekleyen Gercek E-postalar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bekleyen Gercek E-postalar": {
+      "main": [
+        [
+          {
+            "node": "Gmail Gonder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Gonder": {
+      "main": [
+        [
+          {
+            "node": "Gonderildi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Istanbul",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "executionTimeout": 120
+  }
+}

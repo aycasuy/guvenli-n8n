@@ -14,7 +14,7 @@ DB_CRED = {"postgres": {"id": "8NFGGIwHbRITf2Ft", "name": "Klinik DB (klinik_app
 
 INSERT = """-- Sorgu metni sabit; değerler $1..$8 yer tutucularına node tarafından (pg-promise) kaçışlanarak
 -- yerleştirilir. Kullanıcı verisi SQL komutu olarak çalışamaz (SQL injection yok).
--- Tek komut, iki kayıt (transactional outbox): randevu ve kliniğe "yeni randevu" bildirimi
+-- Tek komut (transactional outbox): randevu, kliniğe "yeni randevu" ve müşteriye onay bildirimi
 -- birlikte yazılır ya da hiçbiri yazılmaz (db/002_klinik_bildirimler.sql).
 -- ON CONFLICT (slot) DO NOTHING: slot doluysa hata yerine boş takip_kodu döner, sonraki If 409 verir.
 -- Hedef açıkça yazılı: başka bir benzersizlik çakışması (randevu kodu, çok nadir) "slot dolu" diye
@@ -37,6 +37,10 @@ WITH sayi AS (
   -- Mesaj metnini veritabanı şablondan üretir (trigger); akış sadece türü ve kanalı söyler.
   INSERT INTO klinik.bildirimler (randevu_id, tur, kanal)
   SELECT id, 'yeni_randevu', 'klinik' FROM yeni
+), onay AS (
+  -- Müşteriye onay e-postası (Akış 4 gönderir): sadece izin listesindeki adreslere (db/004).
+  INSERT INTO klinik.bildirimler (randevu_id, tur, kanal)
+  SELECT id, 'onay', 'eposta' FROM yeni WHERE klinik.eposta_izinli_mi($3)
 )
 -- Her zaman tek satır: takip_kodu (yazıldıysa; kullanıcıya gösterilen 6 karakterlik randevu
 -- kodu, db/001) ve cok_randevu (sınır doluysa true).

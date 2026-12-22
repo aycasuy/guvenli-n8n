@@ -231,6 +231,36 @@ Her sabah 09:00 → Hatirlatmalari Olustur (şimdi..yarının sonu, ON CONFLICT 
 - **Mock n8n'e ağ seviyesinde ulaşabilir** (aynı `saglayici` ağında). n8n'in webhook'ları anahtar ister; gerçek bir sağlayıcı zaten dışarıda olurdu.
 - **Testlerin sınırı:** n8n'in kendisi (eşleştirme, hata çıkışı, dal sırası) otomatik testte değil, elle canlı test edildi. Otomatik testler SQL'i gerçek veritabanında ve akış JSON'unun yapısını kontrol eder.
 
+### Akış 4: gerçek e-posta, Gmail
+Akış: [`n8n/akis4_gmail.json`](n8n/akis4_gmail.json) (`n8n/akis4_olustur.py` ile üretilir). İzin listesi: [`db/004_eposta_izin.sql`](db/004_eposta_izin.sql).
+
+```
+Akış 1 (randevu yazılırken, aynı SQL komutunda) → adres izin listesindeyse "onay / eposta" kaydı
+Her dakika → Bekleyen Gercek E-postalar (SAHİPLEN, sadece izinli adresler) → Gmail Gonder → gonderildi | hata
+```
+
+- **Sadece gönderme izni:** n8n'in Gmail credential'ı varsayılan olarak `https://mail.google.com/` (posta kutusunun tamamı) ister. *Custom Scopes* ile tek izne indirildi: `gmail.send`. Token sızsa bile gelen kutusu okunamaz, e-posta silinemez; ama bu hesaptan e-posta gönderilebilir.
+- **Ayrı hesap:** Kişisel Gmail değil, sadece bu demo için açılmış bir hesap bağlı.
+- **Alıcı izin listesi:** Formdaki e-posta doğrulanmıyor; biri başkasının adresini yazabilir. Gerçek e-posta sadece `klinik.eposta_izinli` tablosundaki adreslere gider. Liste boşken hiçbir şey gönderilmez. `klinik_app` listeyi okuyamaz ve değiştiremez, sadece "bu adres izinli mi?" diye sorabilir (yetki testlerinde). Diğer adresler Akış 2'de sahte sağlayıcıda kalır.
+- **Metin veritabanından:** Konu sabit; metinde sadece tarih, saat ve randevu kodu var. Müşterinin yazdığı hiçbir şey e-postaya girmez.
+- **Tavan:** Tur başına en fazla 5, son 24 saatte yaklaşık 50 e-posta.
+- **Credential:** *Allowed HTTP Request Domains* = **None**; bir HTTP Request node'u bu izni kullanamaz.
+- **En fazla bir kez:** Akış 2 ile aynı sahiplenme düzeni.
+
+**Doğrulama (2026-12-22, yayındaki akışa karşı, form üzerinden):**
+
+| Test | Beklenen | Sonuç |
+|---|---|---|
+| İzinli adresle randevu | onay e-postası Gmail API'ye verilir, kayıt `gonderildi` | ✅ |
+| Listede olmayan adresle randevu | randevu oluşur, e-posta kaydı hiç açılmaz | ✅ |
+| Google izin ekranı | sadece "Sizin adınıza e-posta gönderme" | ✅ |
+| Tekrar alma, günlük tavan, büyük/küçük harf (`test_gercek_eposta_sadece_izinli_adrese`, gerçek DB) | | ✅ |
+
+**Kalan riskler:**
+- n8n'de akış düzenleyebilen biri izin listesini atlayan bir Gmail node'u ekleyebilir; liste, akışın SQL'inde uygulanıyor.
+- Google uygulaması "Testing" modunda: yenileme token'ı yaklaşık 7 günde düşer ve hesabı yeniden bağlamak gerekir. O sürede gönderimler `hata` olur, tekrar denenmez.
+- İzin listesindeki bir adresi forma yazan herkes o adrese onay e-postası göndertebilir (sabit metin, günlük tavan). Gerçek sistemde adres doğrulaması gerekir.
+
 ### Randevu formu (Hafta 2)
 Sunucu: [`web/form_sunucu.py`](web/form_sunucu.py). Sayfa: [`web/statik/`](web/statik/). Adres: http://localhost:8081 (sadece bu bilgisayar).
 

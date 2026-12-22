@@ -41,10 +41,11 @@ denenmedi; yapay zeka Juice Shop'u eğitiminden tanıyor olabilir; ilk yapay zek
 flowchart LR
     musteri(["Müşteri<br/>tarayıcı"]) -->|"127.0.0.1:8081"| form["form sunucusu<br/>(statik sayfa + iletici)"]
     yonetici(["Klinik / yönetici"]) -->|"127.0.0.1:5678<br/>sadece bu bilgisayar"| n8n
-    form -->|"form_ag ağı<br/>X-Api-Key sunucuda eklenir"| n8n["n8n 3.4.4<br/>Akış 1: randevu webhook'u<br/>Akış 2: 09:00 hatırlatma<br/>Akış 3: AI asistan"]
+    form -->|"form_ag ağı<br/>X-Api-Key sunucuda eklenir"| n8n["n8n 3.4.4<br/>Akış 1: randevu webhook'u<br/>Akış 2: 09:00 hatırlatma<br/>Akış 3: AI asistan<br/>Akış 4: gerçek e-posta"]
     n8n -->|"internal ağ<br/>en az yetkili roller"| pg[("Postgres 18.7<br/>port yok")]
     n8n -->|"saglayici ağı"| sms["sms-mock<br/>sahte SMS / e-posta"]
-    n8n -->|"egress ağı<br/>sadece AI asistan"| gemini["Gemini API"]
+    n8n -->|"egress ağı<br/>AI asistan"| gemini["Gemini API"]
+    n8n -->|"egress ağı<br/>sadece gmail.send,<br/>izinli alıcılar"| gmail["Gmail API"]
 ```
 
 - **Postgres'e dışarıdan port yok.** n8n, form ve sahte SMS sağlayıcısı ayrı Docker ağlarında; sms-mock veritabanını göremez.
@@ -106,6 +107,12 @@ Her credential'da değerler `.env`'den alınır. **Allowed HTTP Request Domains*
    - İki akışı da **Publish** et.
 3. http://localhost:8081/sohbet
 
+**Akış 4: gerçek e-posta, Gmail (isteğe bağlı)**
+1. Bu iş için ayrı bir Gmail hesabı aç. Google Cloud'da: Gmail API'yi aç, izin ekranını **External / Testing** yap, hesabı test kullanıcısı ekle, **Web application** türünde OAuth client oluştur (redirect: `http://localhost:5678/rest/oauth2-credential/callback`).
+2. n8n'de **Gmail OAuth2 API** credential'ı: Client ID + Secret, allowed domains **None**, **Custom Scopes** açık ve tek izin `https://www.googleapis.com/auth/gmail.send`.
+3. **Import from File** → `n8n/akis4_gmail.json` → credential'ları seç → **Publish**.
+4. Alıcıyı izin listesine ekle: `powershell -ExecutionPolicy Bypass -File scripts\eposta-izin.ps1 -Ekle ad@alan.com`. Listede olmayan adreslere gerçek e-posta gitmez.
+
 > `docker-compose.yml` proje adını sabit tutar (`name: n8n_proje`). Aynı bilgisayarda iki klonu aynı anda çalıştırmayın: aynı veritabanı volume'unu paylaşırlar.
 >
 > `.env` bir önceki sürümden kalmışsa ve `SMS_MOCK_TOKEN` satırı yoksa, satırı elle ekleyin (en az 32 karakter rastgele değer). Bu satır olmadan `docker compose` hiç çalışmaz.
@@ -140,8 +147,8 @@ docker-compose.yml   n8n + Postgres + sahte SMS sağlayıcısı + form; sertleş
 init-data.sh         Postgres'te yetkisiz uygulama kullanıcısı (n8n'in kendisi için)
 db/                  randevu şeması, bildirim kuyruğu, AI agent fonksiyonları (SQL)
 scripts/             kur.ps1 (tek komutla kurulum), .env üretici, DB migration + yetki testleri,
-                     Gitleaks, Juice Shop tarama betikleri
-n8n/                 Akış 1, 2, 3 tanımları (JSON) ve Code node kodları; JSON'lar akisN_olustur.py ile üretilir
+                     e-posta izin listesi, Gitleaks, Juice Shop tarama betikleri
+n8n/                 Akış 1, 2, 3, 4 tanımları (JSON) ve Code node kodları; JSON'lar akisN_olustur.py ile üretilir
 mock/                sahte SMS/e-posta sağlayıcısı (Python, sadece standart kütüphane)
 web/                 randevu formu ve sohbet sayfası (statik/) + anahtarı ekleyip n8n'e ileten küçük sunucu
 tools/               Python: randevu kuralları, sahte veri üretici, prompt injection koşucusu,
@@ -159,6 +166,7 @@ SECURITY.md          tehdit modeli, CVE tablosu, uygulanan ayarlar, doğrulama, 
 | 3 | Gemini AI asistan: boş saat, randevu oluşturma/iptal/erteleme, en az yetkili araçlar, modelden bağımsız acil uyarısı, maskeli kayıtlar | ✅ |
 | 4 | Prompt injection (19), OWASP ZAP + 24 elle senaryo, Juice Shop'ta 5 araç + yapay zeka karşılaştırması | ✅ |
 | 5 | CI (Semgrep + pytest), panel CSP'si, tek komutla kurulum, README | ✅ |
+| Ek | Gmail ile gerçek onay e-postası: sadece gönderme izni, alıcı izin listesi | ✅ |
 
 ## Lisans notu
 n8n, [Sustainable Use License](https://github.com/n8n-io/n8n/blob/master/LICENSE.md) ile lisanslıdır. Bu repo yalnızca kişisel ve portfolyo amaçlıdır.

@@ -350,3 +350,60 @@ def test_akis2_hatirlatma_durum_makinesi():
     assert durum[2] == ("0001:sms:gonderildi,0005:sms:bekliyor,0006:sms:gonderildi,0007:sms:gonderildi,"
                         "0008:sms:gonderildi,0009:sms:bekliyor,0010:sms:bekliyor,"
                         "0000:eposta:gonderildi,0000:sms:hata,0000:sms:hata"), cikti
+
+
+# --- Akış 4 (Gmail) ve alıcı izin listesi -------------------------------------------------
+
+def _psql_yonetici(sql: str) -> str:
+    """İzin listesine klinik_app yazamaz: liste yönetici olarak hazırlanır, sonra SET ROLE."""
+    r = subprocess.run(
+        ["docker", "compose", "exec", "-T", "postgres", "sh", "-c",
+         'psql -q -At -v ON_ERROR_STOP=0 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'],
+        input=sql, capture_output=True, text=True, encoding="utf-8", cwd=KOK, timeout=60)
+    return r.stdout + r.stderr
+
+
+def test_gercek_eposta_sadece_izinli_adrese():
+    import json
+    akis4 = json.loads((KOK / "n8n" / "akis4_gmail.json").read_text(encoding="utf-8"))
+    q4 = {n["name"]: n["parameters"].get("query") for n in akis4["nodes"]}
+    q2 = _akis2_sorgulari()["Gonderilecek E-postalar"].replace(_AKIS2_SIMDI, "now()")
+    simdi = datetime.now(kural.ISTANBUL)
+    vakalar = [kural.temizle(v.veri) for v in fd.vakalari_uret(8, 0, 21, simdi)]
+    benzersiz = list({v["randevu_zamani"]: v for v in vakalar}.values())[:3]
+    assert len(benzersiz) == 3
+    adresler = ["Izinli@Ornek.test", "yabanci@ornek.test", None]  # büyük harf: eşleşme duyarsız
+    sql = ["BEGIN;", "UPDATE klinik.randevular SET durum = 'iptal' WHERE durum = 'aktif';",
+           "DELETE FROM klinik.bildirimler WHERE kanal = 'eposta';", "DELETE FROM klinik.eposta_izinli;",
+           "INSERT INTO klinik.eposta_izinli (eposta) VALUES ('izinli@ornek.test');",
+           "SET LOCAL ROLE klinik_app;"]
+    for i, (v, e) in enumerate(zip(benzersiz, adresler)):
+        sql.append(_akis_sorgusu({**v, "eposta": e, "telefon": f"+90599111000{i}"}))
+    sql += ["\\echo ADIM onaylar",
+            "SELECT lower(r.eposta), b.mesaj FROM klinik.bildirimler b JOIN klinik.randevular r "
+            "ON r.id = b.randevu_id WHERE b.tur = 'onay';",
+            # Yabancı adrese elle onay satırı açılsa bile Akış 4 almaz.
+            "INSERT INTO klinik.bildirimler (randevu_id, tur, kanal) SELECT id, 'onay', 'eposta' "
+            "FROM klinik.randevular WHERE eposta = 'yabanci@ornek.test' AND durum = 'aktif';",
+            "\\echo ADIM akis2", q2,
+            "\\echo ADIM akis4", q4["Bekleyen Gercek E-postalar"],
+            "\\echo ADIM akis4_tekrar", q4["Bekleyen Gercek E-postalar"],
+            # Günlük tavan (testte 50 yerine 1): bir gönderim sayılınca yeni e-posta alınmaz.
+            "\\echo ADIM son", "RESET ROLE;",
+            "UPDATE klinik.bildirimler SET durum = 'gonderildi' WHERE kanal = 'eposta' AND durum = 'gonderiliyor';",
+            "INSERT INTO klinik.bildirimler (randevu_id, tur, kanal) SELECT id, 'hatirlatma', 'eposta' "
+            "FROM klinik.randevular WHERE lower(eposta) = 'izinli@ornek.test' AND durum = 'aktif';",
+            "\\echo ADIM tavan", q4["Bekleyen Gercek E-postalar"].replace("< 50", "< 1"),
+            "\\echo ADIM tavansiz", q4["Bekleyen Gercek E-postalar"], "ROLLBACK;"]
+    cikti = _psql_yonetici("\n".join(sql))
+    assert "ERROR" not in cikti, cikti
+    [onay] = _bolum(cikti, "onaylar")
+    assert re.fullmatch(r"izinli@ornek\.test\|Veteriner randevunuz alındı: \d\d\.\d\d\.\d{4} saat \d\d:\d\d\. "
+                        r"Kod: [2-9A-HJ-NP-Z]{6}\. Bu randevuyu siz almadıysanız bu mesajı dikkate almayın\.",
+                        onay), cikti
+    assert _bolum(cikti, "akis2") == [], cikti
+    [satir] = _bolum(cikti, "akis4")
+    assert satir.split("|")[1].lower() == "izinli@ornek.test" and satir.split("|")[2] == "onay", cikti
+    assert _bolum(cikti, "akis4_tekrar") == [], cikti
+    assert _bolum(cikti, "tavan") == [], cikti
+    assert len(_bolum(cikti, "tavansiz")) == 1, cikti  # aynı satır, tavan dolmamışken alınır
