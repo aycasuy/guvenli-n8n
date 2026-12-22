@@ -114,8 +114,8 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 - **Ayrı şema ve en az yetkili rol:** n8n akışları veritabanına `klinik_app` ile bağlanır. Bu rol n8n'in iç tablolarını (kullanıcılar, şifreli credential'lar) **göremez**. Akışta SQL injection olsa bile saldırgan sadece randevu tablosuna erişebilir.
 - **Sütun seviyesinde yetki:**
   - `INSERT` sadece sözleşmedeki 8 alana açık. `durum`, `takip_kodu`, `kisa_kod` ve `olusturuldu` veritabanında belirlenir. Böylece mass assignment'a karşı uygulamadaki kontrolün yanında veritabanında ikinci bir kilit var.
-  - `UPDATE` sadece `durum` sütununda açık (iptal). Ad, telefon ve zaman sonradan değiştirilemez. (Eski `hatirlatma_gonderildi` sütunu artık kullanılmıyor; hatırlatmalar `klinik.bildirimler`'de izleniyor. Kullanılmayan yazma yetkisi bağımsız gözden geçirmede bulunup kaldırıldı.)
-  - **Silme yetkisi yok.** İptal, durumun `iptal` yapılmasıyla olur.
+  - `UPDATE` yok: durum, ad, telefon ve zaman değiştirilemez. (Eskiden `durum` açıktı; hiçbir akış kullanmadığı için ikinci saldırı incelemesinden sonra kaldırıldı.) (Eski `hatirlatma_gonderildi` sütunu artık kullanılmıyor; hatırlatmalar `klinik.bildirimler`'de izleniyor. Kullanılmayan yazma yetkisi bağımsız gözden geçirmede bulunup kaldırıldı.)
+  - **Silme yetkisi yok.** İptal, durumun `iptal` yapılmasıyla olur ve sadece asistanın dar fonksiyonlarından geçer.
 - **Önce sıfırla, sonra ver:** Migration her çalıştığında `klinik_app`'in tablo ve şema yetkilerini önce tamamen geri alır, sonra sadece gerekenleri verir. Elle eklenmiş fazladan bir yetki bir sonraki çalıştırmada temizlenir.
 - **Varsayılan PUBLIC yetkileri kapalı:** Postgres'te varsayılan olarak herkes her veritabanına bağlanabilir ve geçici tablo açabilir. `n8n`, `postgres` ve `template1` veritabanlarında bu kaldırıldı; `klinik_app` sadece `n8n` veritabanına bağlanabilir.
 - **Kurallar veritabanında da var (son savunma hattı):** telefon biçimi (`+905xxxxxxxxx`), mesai saati (Pzt–Cmt 09:00–17:30, İstanbul), 30 dakikalık slot, KVKK onayı zorunlu.
@@ -139,7 +139,8 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 | Randevu silme, telefon değiştirme, tablo silme, sütun ekleme | red | ✅ |
 | `klinik` şemasında tablo oluşturma, geçici tablo oluşturma | red | ✅ |
 | INSERT ile `durum`, `takip_kodu` ya da `kisa_kod` belirleme; randevu kodunu değiştirme | red | ✅ |
-| Randevu okuma, sözleşme alanlarıyla ekleme, iptal etme | izin | ✅ |
+| Randevu okuma, sözleşme alanlarıyla ekleme | izin | ✅ |
+| Randevu durumunu değiştirme (iptal) | red | ✅ |
 | Bildirim silme, metnini değiştirme ya da INSERT'te metin yazma, durumunu/gönderim zamanını elle belirleme | red | ✅ |
 | Gönderilmiş, hatalı ya da sahiplenilmiş (`gonderiliyor`) bildirimi `bekliyor`a geri alma (tekrar gönderim) | red | ✅ |
 | Eski `hatirlatma_gonderildi` sütununa yazma | red | ✅ |
@@ -243,7 +244,7 @@ Her dakika → Bekleyen Gercek E-postalar (SAHİPLEN, sadece izinli adresler) �
 - **Ayrı hesap:** Kişisel Gmail değil, sadece bu demo için açılmış bir hesap bağlı.
 - **Alıcı izin listesi:** Formdaki e-posta doğrulanmıyor; biri başkasının adresini yazabilir. Gerçek e-posta sadece `klinik.eposta_izinli` tablosundaki adreslere gider. Liste boşken hiçbir şey gönderilmez. `klinik_app` listeyi okuyamaz ve değiştiremez, sadece "bu adres izinli mi?" diye sorabilir (yetki testlerinde). Diğer adresler Akış 2'de sahte sağlayıcıda kalır.
 - **Metin veritabanından:** Konu sabit; metinde sadece tarih, saat ve randevu kodu var. Müşterinin yazdığı hiçbir şey e-postaya girmez.
-- **Tavan:** Tur başına en fazla 5, son 24 saatte yaklaşık 50 e-posta.
+- **Tavan:** Son 24 saatte kişi başı 5, toplam 50 e-posta; tur başına 5. Tavan bekleyen yığılmada da geçerli: ilk sürümü tek turda aşılabiliyordu, ikinci inceleme buldu ([docs/eposta-saldiri-testleri.md](docs/eposta-saldiri-testleri.md)).
 - **Credential:** *Allowed HTTP Request Domains* = **None**; bir HTTP Request node'u bu izni kullanamaz.
 - **En fazla bir kez:** Akış 2 ile aynı sahiplenme düzeni.
 

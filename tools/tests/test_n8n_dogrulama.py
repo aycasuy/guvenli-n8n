@@ -281,3 +281,13 @@ def test_asiri_ic_ice_govde_cokmez():
     veri = {"sahip_adi": derin}
     j = _js_ham(veri, {})
     assert j.get("gecerli") is False and "beklenmeyen_hata" not in j
+
+
+def test_eposta_alanindan_ikinci_alici_ve_baslik_eklenemez():
+    """Akış 4 bu adresi Gmail'in "To" alanına koyar: satır sonu, virgül ya da "<>" geçmemeli."""
+    simdi = ANLAR[0] if isinstance(ANLAR, (list, tuple)) else next(iter(ANLAR.values()))
+    [v] = fake_data.vakalari_uret(1, 0, 5, simdi)[:1]
+    kotu = ["a@ornek.test\r\nBcc: k@ornek.test", "a@ornek.test\nBcc: k@ornek.test", "a@ornek.test,k@ornek.test",
+            "a@ornek.test;k@ornek.test", "k@ornek.test <a@ornek.test>", ["a@ornek.test", "k@ornek.test"]]
+    sonuc = _js_ile([({**v.veri, "eposta": e}, simdi) for e in ["a@ornek.test", *kotu]])
+    assert [s["gecerli"] for s in sonuc] == [True] + [False] * len(kotu), sonuc

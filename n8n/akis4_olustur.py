@@ -16,29 +16,43 @@ KLASOR = Path(__file__).resolve().parent
 # n8n'de "Custom Scopes" açık, tek izin gmail.send: hesap ele geçse bile gelen kutusu okunamaz.
 GMAIL_CRED = {"gmailOAuth2": {"id": "F8K2GvIueYBWyoP3", "name": "Klinik Gmail (sadece gonderme)"}}
 GUNLUK_TAVAN = 50  # kötüye kullanımda Gmail hesabı kapanmasın
+# Kişi başı: izinli adresi bilen biri formu doldurup durarak o kişiyi e-posta yağmuruna tutamasın ve
+# günlük tavanı tüketip başkalarının e-postasını engelleyemesin.
+KISI_BASI_TAVAN = 5
 KAYNAK = "Bekleyen Gercek E-postalar"
 
 SAHIPLEN = f"""-- Sadece izin listesindeki adresler, gelecekteki aktif randevular, son 1 günün bildirimleri.
--- Son 24 saatte {GUNLUK_TAVAN} e-posta gittiyse yenisi alınmaz (sonraki turlarda denenir).
-WITH alinan AS (
+-- Tavanlar "daha önce giden + bu turda alınacak" toplamına uygulanır: kişi başı {KISI_BASI_TAVAN}, toplam {GUNLUK_TAVAN}
+-- (son 24 saat) ve tur başına 5. Yarım kalan ve hatalı gönderimler de sayılır (gitmiş olabilir).
+-- MATERIALIZED şart: "IN (SELECT ... LIMIT 5 FOR UPDATE)" yazılırsa Postgres alt sorguyu her satır
+-- için yeniden çalıştırabilir ve LIMIT aşılır (bağımsız saldırı testinde bulundu: 60 satırın 60'ı alındı).
+WITH giden AS MATERIALIZED (
+  SELECT lower(btrim(rg.eposta)) AS adres
+  FROM klinik.bildirimler g JOIN klinik.randevular rg ON rg.id = g.randevu_id
+  WHERE g.kanal = 'eposta' AND g.durum <> 'bekliyor'
+    AND coalesce(g.gonderildi, g.olusturuldu) > now() - interval '1 day'
+    AND klinik.eposta_izinli_mi(rg.eposta)
+), kilitli AS MATERIALIZED (
+  SELECT b2.id, lower(btrim(r2.eposta)) AS adres
+  FROM klinik.bildirimler b2
+  JOIN klinik.randevular r2 ON r2.id = b2.randevu_id
+  WHERE b2.kanal = 'eposta' AND b2.tur IN ('onay', 'hatirlatma') AND b2.durum = 'bekliyor'
+    AND b2.olusturuldu > now() - interval '1 day'
+    AND r2.durum = 'aktif' AND r2.randevu_zamani > now()
+    AND klinik.eposta_izinli_mi(r2.eposta)
+  FOR UPDATE OF b2 SKIP LOCKED
+), kisi AS (
+  SELECT id, adres, row_number() OVER (PARTITION BY adres ORDER BY id) AS sira FROM kilitli
+), toplam AS (
+  SELECT k.id, row_number() OVER (ORDER BY k.id) AS sira FROM kisi k
+  WHERE k.sira + (SELECT count(*) FROM giden g WHERE g.adres = k.adres) <= {KISI_BASI_TAVAN}
+), secilen AS MATERIALIZED (
+  SELECT id FROM toplam
+  WHERE sira <= 5 AND sira + (SELECT count(*) FROM giden) <= {GUNLUK_TAVAN}
+), alinan AS (
   UPDATE klinik.bildirimler b SET durum = 'gonderiliyor'
   FROM klinik.randevular r
-  WHERE r.id = b.randevu_id
-    AND b.durum = 'bekliyor'
-    AND b.id IN (
-      SELECT b2.id
-      FROM klinik.bildirimler b2
-      JOIN klinik.randevular r2 ON r2.id = b2.randevu_id
-      WHERE b2.kanal = 'eposta' AND b2.tur IN ('onay', 'hatirlatma') AND b2.durum = 'bekliyor'
-        AND b2.olusturuldu > now() - interval '1 day'
-        AND r2.durum = 'aktif' AND r2.randevu_zamani > now()
-        AND klinik.eposta_izinli_mi(r2.eposta)
-        AND (SELECT count(*) FROM klinik.bildirimler g WHERE g.kanal = 'eposta'
-             AND g.gonderildi > now() - interval '1 day') < {GUNLUK_TAVAN}
-      ORDER BY b2.id
-      LIMIT 5
-      FOR UPDATE OF b2 SKIP LOCKED
-    )
+  WHERE r.id = b.randevu_id AND b.durum = 'bekliyor' AND b.id IN (SELECT id FROM secilen)
   RETURNING b.id, r.eposta AS alici, b.tur, b.mesaj
 )
 SELECT id, alici, tur, mesaj FROM alinan ORDER BY id;"""

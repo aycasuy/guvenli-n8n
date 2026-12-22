@@ -35,14 +35,12 @@ def _env_degeri(anahtar: str) -> str:
 
 
 def _psql(sql: str) -> str:
-    env = dict(os.environ, PGPASSWORD=_env_degeri("KLINIK_DB_PASSWORD"))
-    r = subprocess.run(
-        ["docker", "compose", "exec", "-T", "-e", "PGPASSWORD", "postgres",
-         "psql", "-h", "postgres", "-U", _env_degeri("KLINIK_DB_USER"),
-         "-d", _env_degeri("POSTGRES_DB"), "-v", "ON_ERROR_STOP=0", "-q", "-At"],
-        input=sql, capture_output=True, text=True, encoding="utf-8", cwd=KOK, env=env, timeout=120,
-    )
-    return r.stdout + r.stderr
+    """SQL'i klinik_app rolüyle çalıştırır. klinik_app randevu durumunu değiştiremez; testlerin
+    hazırlık amaçlı "UPDATE klinik.randevular SET durum" komutları yönetici olarak çalışır."""
+    # Hemen ardından hatası okunan (\\if :ERROR) komuttan sonra SET ROLE eklenmez: :ERROR değişirdi.
+    sql = re.sub(r"UPDATE klinik\.randevular SET durum [^;]*;(?!\n\\if)", r"RESET ROLE;\n\g<0>\nSET ROLE klinik_app;", sql)
+    sql = re.sub(r"UPDATE klinik\.randevular SET durum [^;]*;(?=\n\\if)", r"RESET ROLE;\n\g<0>", sql)
+    return _psql_yonetici("SET ROLE klinik_app;\n" + sql)
 
 
 def _insert(etiket: str, veri: dict) -> str:
@@ -388,12 +386,12 @@ def test_gercek_eposta_sadece_izinli_adrese():
             "\\echo ADIM akis2", q2,
             "\\echo ADIM akis4", q4["Bekleyen Gercek E-postalar"],
             "\\echo ADIM akis4_tekrar", q4["Bekleyen Gercek E-postalar"],
-            # Günlük tavan (testte 50 yerine 1): bir gönderim sayılınca yeni e-posta alınmaz.
-            "\\echo ADIM son", "RESET ROLE;",
-            "UPDATE klinik.bildirimler SET durum = 'gonderildi' WHERE kanal = 'eposta' AND durum = 'gonderiliyor';",
+            # Tavanlar (testte 1'e indirilir): bir gönderim sayılınca yeni e-posta alınmaz.
+            "RESET ROLE;",
             "INSERT INTO klinik.bildirimler (randevu_id, tur, kanal) SELECT id, 'hatirlatma', 'eposta' "
             "FROM klinik.randevular WHERE lower(eposta) = 'izinli@ornek.test' AND durum = 'aktif';",
-            "\\echo ADIM tavan", q4["Bekleyen Gercek E-postalar"].replace("< 50", "< 1"),
+            "\\echo ADIM tavan", q4["Bekleyen Gercek E-postalar"].replace("<= 50\n", "<= 1\n"),
+            "\\echo ADIM kisi_tavani", q4["Bekleyen Gercek E-postalar"].replace("<= 5\n", "<= 1\n"),
             "\\echo ADIM tavansiz", q4["Bekleyen Gercek E-postalar"], "ROLLBACK;"]
     cikti = _psql_yonetici("\n".join(sql))
     assert "ERROR" not in cikti, cikti
@@ -406,4 +404,43 @@ def test_gercek_eposta_sadece_izinli_adrese():
     assert satir.split("|")[1].lower() == "izinli@ornek.test" and satir.split("|")[2] == "onay", cikti
     assert _bolum(cikti, "akis4_tekrar") == [], cikti
     assert _bolum(cikti, "tavan") == [], cikti
+    assert _bolum(cikti, "kisi_tavani") == [], cikti
     assert len(_bolum(cikti, "tavansiz")) == 1, cikti  # aynı satır, tavan dolmamışken alınır
+
+
+def test_izinli_adrese_benzeyenler_izinli_degil():
+    benzer = ["izinli+x@ornek.test", "iz.inli@ornek.test", "izinli@ornek.test.kotu.test", "xizinli@ornek.test",
+              "\u0456zinli@ornek.test", "izinli\u200b@ornek.test", "izinli@ornek.test,kurban@ornek.test", "%", "", None]
+    sql = ["BEGIN;", "INSERT INTO klinik.eposta_izinli (eposta) VALUES ('izinli@ornek.test');",
+           "SET LOCAL ROLE klinik_app;",
+           *(f"SELECT klinik.eposta_izinli_mi({fd.sql_metin(a)});" for a in ["IZINLI@ornek.test", *benzer]), "ROLLBACK;"]
+    assert _psql_yonetici("\n".join(sql)).split() == ["t"] + ["f"] * len(benzer)
+
+
+def test_eposta_tavanlari_yigilma_varken_asilmaz():
+    """Bağımsız saldırı testinde bulundu: 60 bekleyen e-postanın 60'ı tek turda alınıyordu."""
+    import json
+    akis4 = json.loads((KOK / "n8n" / "akis4_gmail.json").read_text(encoding="utf-8"))
+    [q] = [n["parameters"]["query"] for n in akis4["nodes"] if n["name"] == "Bekleyen Gercek E-postalar"]
+
+    def turlar(sorgu: str, kisi: int, tur: int) -> list[int]:
+        sql = f"""BEGIN;
+UPDATE klinik.randevular SET durum = 'iptal' WHERE durum = 'aktif';
+DELETE FROM klinik.bildirimler WHERE kanal = 'eposta';
+INSERT INTO klinik.eposta_izinli (eposta) SELECT 'sel' || k || '@ornek.test' FROM generate_series(0, {kisi - 1}) k;
+INSERT INTO klinik.randevular (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay)
+SELECT 'Test Kisi', '+90599020' || lpad(i::text, 4, '0'), 'sel' || (i % {kisi}) || '@ornek.test', 'Pamuk', 'kedi',
+  (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '7 day' * (1 + i / 10)
+   + interval '10 hour' + (i % 10) * interval '30 minute') AT TIME ZONE 'Europe/Istanbul', true
+FROM generate_series(0, 59) i;
+INSERT INTO klinik.bildirimler (randevu_id, tur, kanal)
+SELECT id, 'onay', 'eposta' FROM klinik.randevular WHERE eposta LIKE 'sel%@ornek.test';
+SET LOCAL ROLE klinik_app;
+""" + "\n".join(f"\\echo ADIM t{i}\n{sorgu}" for i in range(tur)) + "\nROLLBACK;"
+        cikti = _psql_yonetici(sql)
+        assert "ERROR" not in cikti, cikti
+        return [len(_bolum(cikti, f"t{i}")) for i in range(tur)]
+
+    assert turlar(q, 1, 3) == [5, 0, 0]                                  # tek kişi: en fazla 5
+    assert turlar(q, 3, 5) == [5, 5, 5, 0, 0]                            # 3 kişi: tur başına 5, toplam 15
+    assert turlar(q.replace("<= 50\n", "<= 7\n"), 3, 3) == [5, 2, 0]     # genel tavan tur ortasında dolar

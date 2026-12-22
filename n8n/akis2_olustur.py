@@ -27,7 +27,7 @@ DB_CRED = {"postgres": {"id": "8NFGGIwHbRITf2Ft", "name": "Klinik DB (klinik_app
 SMS_CRED = {"httpHeaderAuth": {"id": "E6mLKptVDpBEnmtc", "name": "SMS Mock Anahtari"}}
 SAGLAYICI = "http://sms-mock:8080"
 # İzin listesindeki adreslere gerçek e-posta gider (Akış 4, Gmail); bu akış onları almaz.
-GERCEK_DEGIL = "\n        AND NOT klinik.eposta_izinli_mi(r2.eposta)"
+GERCEK_DEGIL = "\n    AND NOT klinik.eposta_izinli_mi(r2.eposta)"
 EN_FAZLA = 200  # bir çalıştırmada kanal başına en fazla gönderim (kaçak döngüye karşı tavan)
 
 # "Yarının sonu" (İstanbul saatiyle). Pencere: şimdiden yarın gece yarısına kadar.
@@ -51,23 +51,23 @@ def sahiplen(kanal: str, alici: str, ek_kosul: str = "") -> str:
 -- aynı satırı alamaz. İptal edilen ya da saati geçmiş randevuya mesaj gitmez.
 -- Sadece gönderim için gereken alanlar döner (ad, sebep vb. yok).
 -- En üstte SELECT var: n8n 0 satırda hiç öğe üretmez, gönderim node'u çalışmaz.
-WITH alinan AS (
+-- MATERIALIZED şart: LIMIT + FOR UPDATE doğrudan IN (...) içinde olursa Postgres alt sorguyu
+-- yeniden çalıştırıp LIMIT'i aşabilir.
+WITH secilen AS MATERIALIZED (
+  SELECT b2.id
+  FROM klinik.bildirimler b2
+  JOIN klinik.randevular r2 ON r2.id = b2.randevu_id
+  WHERE b2.tur = 'hatirlatma' AND b2.kanal = '{kanal}' AND b2.durum = 'bekliyor'
+    AND r2.durum = 'aktif' AND r2.{alici} IS NOT NULL{ek_kosul}
+    AND r2.randevu_zamani > now()
+    AND r2.randevu_zamani < {YARIN_SONU}
+  ORDER BY b2.id
+  LIMIT {EN_FAZLA}
+  FOR UPDATE OF b2 SKIP LOCKED
+), alinan AS (
   UPDATE klinik.bildirimler b SET durum = 'gonderiliyor'
   FROM klinik.randevular r
-  WHERE r.id = b.randevu_id
-    AND b.durum = 'bekliyor'
-    AND b.id IN (
-      SELECT b2.id
-      FROM klinik.bildirimler b2
-      JOIN klinik.randevular r2 ON r2.id = b2.randevu_id
-      WHERE b2.tur = 'hatirlatma' AND b2.kanal = '{kanal}' AND b2.durum = 'bekliyor'
-        AND r2.durum = 'aktif' AND r2.{alici} IS NOT NULL{ek_kosul}
-        AND r2.randevu_zamani > now()
-        AND r2.randevu_zamani < {YARIN_SONU}
-      ORDER BY b2.id
-      LIMIT {EN_FAZLA}
-      FOR UPDATE OF b2 SKIP LOCKED
-    )
+  WHERE r.id = b.randevu_id AND b.durum = 'bekliyor' AND b.id IN (SELECT id FROM secilen)
   RETURNING b.id, r.{alici} AS alici, b.mesaj
 )
 SELECT id, alici, mesaj FROM alinan ORDER BY id;"""

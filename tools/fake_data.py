@@ -348,8 +348,8 @@ def sql_uret(adet: int, iptal_orani: float, tohum: int, simdi: datetime) -> str:
     erken = slotlar[: min(5, adet)]
     kalan = rng.sample(slotlar[len(erken):], adet - len(erken))
     satirlar = ["-- tools/fake_data.py sql ile üretildi: SAHTE VERİ",
-                "-- klinik_app ile çalışır: INSERT sadece sözleşme alanlarına,",
-                "-- iptal ise (n8n'in yapacağı gibi) UPDATE durum ile.",
+                "-- INSERT klinik_app ile de çalışır (sadece sözleşme alanları);",
+                "-- iptal satırı (UPDATE durum) yönetici kullanıcı ister.",
                 "BEGIN;"]
     sutunlar = list(kural.ALANLAR)
     iptaller = []

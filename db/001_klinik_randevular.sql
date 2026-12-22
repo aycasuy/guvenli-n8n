@@ -225,10 +225,12 @@ GRANT SELECT ON klinik.randevular TO klinik_app;
 REVOKE INSERT ON klinik.randevular FROM klinik_app;
 GRANT INSERT (sahip_adi, telefon, eposta, hayvan_adi, hayvan_turu, sebep, randevu_zamani, kvkk_onay)
     ON klinik.randevular TO klinik_app;
--- Güncelleme sadece durum sütununda (iptal). Ad/telefon/zaman sonradan değiştirilemez. Silme YOK.
+-- Güncelleme ve silme YOK. İptal, asistanın dar fonksiyonlarıyla yapılır (db/003). Eskiden durum
+-- sütunu açıktı ama hiçbir akış kullanmıyordu; bu rolle herkesin randevusu iptal edilebilirdi
+-- (bağımsız saldırı testinde bulundu).
 -- (hatirlatma_gonderildi sütunu artık kullanılmıyor: hatırlatmalar klinik.bildirimler'de
 -- izleniyor, db/002. Kullanılmayan yetki verilmez; bağımsız gözden geçirmede bulundu.)
-GRANT UPDATE (durum) ON klinik.randevular TO klinik_app;
+REVOKE UPDATE (durum) ON klinik.randevular FROM klinik_app;
 
 ALTER ROLE klinik_app SET search_path = klinik;
 -- Akışlardaki kazara uzun/takılı sorgulara karşı. DİKKAT: bu bir güvenlik sınırı

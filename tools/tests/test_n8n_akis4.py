@@ -25,8 +25,9 @@ def test_baglantilar():
 def test_alici_sadece_izin_listesinden():
     sorgu = DUGUM[a4.KAYNAK]["parameters"]["query"]
     assert "AND klinik.eposta_izinli_mi(r2.eposta)" in sorgu
-    assert "{{" not in sorgu and "FOR UPDATE OF b2 SKIP LOCKED" in sorgu and "LIMIT 5" in sorgu
-    assert f"< {a4.GUNLUK_TAVAN}" in sorgu
+    assert "{{" not in sorgu and "FOR UPDATE OF b2 SKIP LOCKED" in sorgu and "LIMIT" not in sorgu.split("WITH giden")[1]
+    assert "b.id IN (SELECT id FROM secilen)" in sorgu and "secilen AS MATERIALIZED" in sorgu
+    assert f"<= {a4.GUNLUK_TAVAN}\n" in sorgu and f"<= {a4.KISI_BASI_TAVAN}\n" in sorgu
     # n8n 0 satırda sadece SELECT ile biten sorguda öğe üretmez.
     assert sorgu.splitlines()[-1].startswith("SELECT id, alici, tur, mesaj FROM alinan")
     assert DUGUM[a4.KAYNAK]["executeOnce"] is True

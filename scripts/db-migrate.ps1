@@ -175,7 +175,7 @@ try {
         'randevu kodunu degistirme'            = @('RED',  "UPDATE klinik.randevular SET kisa_kod = 'AAAA22' WHERE false;")
         'randevu okuma'                        = @('IZIN', 'SELECT count(*) FROM klinik.randevular;')
         'sozlesme alanlariyla randevu ekleme'  = @('IZIN', "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay) VALUES ('Test Kisi', '+905321234503', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 10 hours 30 minutes') AT TIME ZONE 'Europe/Istanbul', true);")
-        'randevu iptal etme (durum)'           = @('IZIN', "UPDATE klinik.randevular SET durum = 'iptal' WHERE false;")
+        'randevu iptal etme (durum)'           = @('RED',  "UPDATE klinik.randevular SET durum = 'iptal' WHERE false;")
         'bildirim silme'                       = @('RED',  'DELETE FROM klinik.bildirimler;')
         'bildirim mesajini degistirme'         = @('RED',  "UPDATE klinik.bildirimler SET mesaj = 'x';")
         'INSERT ile bildirim mesaji yazma'     = @('RED',  "INSERT INTO klinik.bildirimler (randevu_id, tur, kanal, mesaj) SELECT id, 'hatirlatma', 'sms', 'Sahte: odeme icin http://x.y' FROM klinik.randevular LIMIT 1;")
