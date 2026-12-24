@@ -1,0 +1,122 @@
+{
+  "name": "Akis 5 - Klinik Ekrani",
+  "nodes": [
+    {
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5b0c2f3e-7c1d-4b52-9a63-1f0de8a4c705",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "KlinikEkranKey01",
+          "name": "Klinik Ekrani Anahtari"
+        }
+      },
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "klinik",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "name": "Klinik Islemi",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "KlinikEkranDb001",
+          "name": "Klinik Ekrani DB (klinik_personel)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT personel.calistir($1, $2) AS yanit;",
+        "options": {
+          "queryReplacement": "={{ [ String($json.body.kullanici ?? ''), JSON.stringify($json.body.istek ?? null) ] }}"
+        }
+      }
+    },
+    {
+      "name": "200 Yanit",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        480,
+        -100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.yanit) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "name": "500 Sunucu Hatasi",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        480,
+        100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ hata: 'SUNUCU_HATASI' }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Klinik Islemi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Klinik Islemi": {
+      "main": [
+        [
+          {
+            "node": "200 Yanit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "500 Sunucu Hatasi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Istanbul",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "executionTimeout": 15
+  }
+}

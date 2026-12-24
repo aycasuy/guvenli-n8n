@@ -28,8 +28,10 @@ from zap_tara import KOD_DESENI, _psql, ornek_govde  # aynı klasör
 
 KOK = Path(__file__).resolve().parents[1]
 FORM = ("127.0.0.1", 8081)
+KLINIK = ("127.0.0.1", 8082)
 N8N = ("127.0.0.1", 5678)
 IZINLI_KOKEN = "http://localhost:8081"
+KLINIK_KOKEN = "http://klinik.localhost:8082"
 ZAMAN_ASIMI = 15.0
 # Kendi numarası ve slotu: ZAP taramasıyla (+905550000801, bugün+45 17:00) çakışmasın.
 SALDIRI_TEL = "+905550000802"
@@ -85,6 +87,12 @@ def form_post(govde: bytes, koken: str | None = IZINLI_KOKEN, tur: str = "applic
     if koken is not None:
         basliklar["Origin"] = koken
     return istek(FORM, "POST", yol, govde, basliklar)
+
+
+def klinik_post(yol: str, veri: dict, koken: str = KLINIK_KOKEN, host: str = "klinik.localhost:8082",
+                cerez: str = "") -> Yanit:
+    return istek(KLINIK, "POST", yol, json_govde(veri), {"Content-Type": "application/json", "Origin": koken,
+                                                         "Host": host, "Cookie": cerez})
 
 
 def tcp_acik_mi(ip: str, port: int, sure: float = 2.0) -> bool:
@@ -189,14 +197,14 @@ def _public_api() -> tuple[bool, str]:
 
 def _lan() -> tuple[bool, str]:
     # Önce servisler gerçekten çalışıyor mu: kapalı bir konteyner de "LAN'dan kapalı" görünürdü.
-    if not all(tcp_acik_mi("127.0.0.1", p) for p in (5678, 8081)):
+    if not all(tcp_acik_mi("127.0.0.1", p) for p in (5678, 8081, 8082)):
         return False, "kararsız: servisler 127.0.0.1'de de kapalı"
     ip = lan_ip()
     if ip is None:
         return False, "kararsız: ağ adresi bulunamadı"
-    acik = [p for p in (5678, 8081) if tcp_acik_mi(ip, p)]
+    acik = [p for p in (5678, 8081, 8082) if tcp_acik_mi(ip, p)]
     # Adres rapora yazılmaz (sonuç dosyası repoya giriyor).
-    return not acik, "LAN adresinden " + ("ikisi de kapalı" if not acik else f"açık: {acik}")
+    return not acik, "LAN adresinden " + ("hepsi kapalı" if not acik else f"açık: {acik}")
 
 
 def _yayin() -> tuple[bool, str]:
@@ -206,6 +214,7 @@ def _yayin() -> tuple[bool, str]:
 
 def senaryolar() -> list[Senaryo]:
     g = gecerli_gibi
+    liste = {"islem": "liste", "bas": date.today().isoformat()}
     return [
         # --- Form sunucusu (tarayıcının gördüğü yüzey) ---
         Senaryo("F01", "form", "Origin başlığı olmadan gönderim (curl/script)", "403 KAYNAK",
@@ -260,9 +269,24 @@ def senaryolar() -> list[Senaryo]:
                 lambda: _durum(istek(N8N, "GET", "/rest/credentials"), {401})),
         Senaryo("N08", "n8n", "Public API'ye sahte anahtarla; kayıtlı API anahtarı var mı", "401, anahtar 0",
                 _public_api),
+        # --- Klinik ekranı (bütün müşterilerin adı ve telefonu) ---
+        Senaryo("K01", "klinik", "Oturumsuz randevu listesi", "401 OTURUM_YOK",
+                lambda: _durum(klinik_post("/api/islem", liste), {401}, "OTURUM_YOK")),
+        Senaryo("K02", "klinik", "Uydurma oturum çerezi", "401 OTURUM_YOK",
+                lambda: _durum(klinik_post("/api/islem", liste, cerez="klinik_oturum=" + "A" * 43), {401}, "OTURUM_YOK")),
+        Senaryo("K03", "klinik", "Müşteri formunun sayfasından istek (Origin: localhost:8081)", "403 KAYNAK",
+                lambda: _durum(klinik_post("/api/islem", liste, koken=IZINLI_KOKEN), {403}, "KAYNAK")),
+        Senaryo("K04", "klinik", "DNS rebinding: Host ve Origin saldırganın adresi", "403 KAYNAK",
+                lambda: _durum(klinik_post("/api/islem", liste, "http://kotu.test:8082", "kotu.test:8082"), {403}, "KAYNAK")),
+        Senaryo("K05", "klinik", "Giriş alanına SQL: ' OR 1=1--", "401 GIRIS_HATALI",
+                lambda: _durum(klinik_post("/api/giris", {"kullanici": "' OR 1=1--", "sifre": "' OR 1=1--"}), {401},
+                               "GIRIS_HATALI")),
+        Senaryo("K06", "n8n", "Klinik webhook'u sunucuyu atlayarak, anahtarsız", "403",
+                lambda: _durum(istek(N8N, "POST", "/webhook/klinik", json_govde({"kullanici": "ayse", "istek": liste}),
+                                     {"Content-Type": "application/json"}), {403})),
         # --- Ağ ---
         Senaryo("A01", "ağ", "Projenin Postgres'i bilgisayara/ağa port yayınlıyor mu", "yayınlanmamış", _postgres),
-        Senaryo("A02", "ağ", "n8n ve forma ağdaki başka cihazdan (LAN IP)", "kapalı", _lan),
+        Senaryo("A02", "ağ", "n8n, form ve klinik ekranına ağdaki başka cihazdan (LAN IP)", "kapalı", _lan),
         Senaryo("A03", "ağ", "Yayınlanan bütün portlar sadece 127.0.0.1'de mi", "evet", _yayin),
     ]
 

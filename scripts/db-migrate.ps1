@@ -6,6 +6,7 @@
 $ErrorActionPreference = 'Stop'
 # PowerShell 5.1 harici programlara varsayılan olarak ASCII gönderir: Türkçe karakterler bozulmasın.
 $OutputEncoding = New-Object System.Text.UTF8Encoding $false
+[Console]::InputEncoding = $OutputEncoding  # UTF-8 konsolda stdin'in başına BOM eklenmesin
 $root = Split-Path -Parent $PSScriptRoot
 $envPath = Join-Path $root '.env'
 
@@ -125,11 +126,13 @@ function Set-DbSecret([string]$userKey, [string]$user, [string]$passKey, [string
 }
 Set-DbSecret 'KLINIK_DB_USER' 'klinik_app' 'KLINIK_DB_PASSWORD' 'n8n akislarinin randevu tablosuna baglandigi en az yetkili kullanici'
 Set-DbSecret 'AGENT_DB_USER' 'klinik_agent' 'AGENT_DB_PASSWORD' 'AI agentin baglandigi kullanici: sadece db/003 fonksiyonlari'
+Set-DbSecret 'PERSONEL_DB_USER' 'klinik_personel' 'PERSONEL_DB_PASSWORD' 'Klinik ekraninin baglandigi kullanici: sadece db/005 fonksiyonu'
 $cfg = Read-DotEnv $envPath
 $pass = $cfg['KLINIK_DB_PASSWORD']
 $agentPass = $cfg['AGENT_DB_PASSWORD']
-foreach ($p in @($pass, $agentPass)) {
-    if ($p -cnotmatch '^[A-Za-z0-9]{20,}$') { throw "KLINIK_DB_PASSWORD veya AGENT_DB_PASSWORD okunamadi ya da zayif; durduruldu." }
+$personelPass = $cfg['PERSONEL_DB_PASSWORD']
+foreach ($p in @($pass, $agentPass, $personelPass)) {
+    if ($p -cnotmatch '^[A-Za-z0-9]{20,}$') { throw "KLINIK_, AGENT_ veya PERSONEL_DB_PASSWORD okunamadi ya da zayif; durduruldu." }
 }
 if (-not $cfg['AGENT_DB_USER']) { $cfg['AGENT_DB_USER'] = 'klinik_agent' }
 $db = $cfg['POSTGRES_DB']
@@ -141,7 +144,7 @@ try {
         # Şifre komut satırında değil, stdin'deki \set ile gider: süreç listesinde görünmez.
         # client_min_messages=warning: "already exists, skipping" NOTICE'ları stderr'e düşüp
         # PowerShell'de hata sanılmasın.
-        $sql = "SET client_min_messages = warning;`n\set klinik_pass '$pass'`n\set agent_pass '$agentPass'`n" +
+        $sql = "SET client_min_messages = warning;`n\set klinik_pass '$pass'`n\set agent_pass '$agentPass'`n\set personel_pass '$personelPass'`n" +
                [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
         if ((Send-AdminSql $sql) -ne 0) { throw "$($f.Name) basarisiz" }
     }
@@ -167,6 +170,7 @@ try {
         'gecici tablo olusturma'               = @('RED',  'CREATE TEMP TABLE x (a int);')
         'buyuk nesne (large object) yaratma'   = @('RED',  'SELECT lo_create(0);')
         'sohbet kayitlarini okuma'             = @('RED',  'SELECT count(*) FROM agent.sohbet_kaydi;')
+        'klinik ekrani fonksiyonunu cagirma'   = @('RED',  "SELECT personel.calistir('x', '{}');")
         'agent fonksiyonu cagirma (iptal)'     = @('RED',  "SELECT agent.randevu_iptal('+905000000000', 'yok');")
         'agent kayit temizligi (Akis 2)'       = @('IZIN', 'SELECT agent.temizle();')
         'INSERT ile durum belirleme'           = @('RED',  "INSERT INTO klinik.randevular (sahip_adi, telefon, hayvan_adi, hayvan_turu, randevu_zamani, kvkk_onay, durum) VALUES ('Test Kisi', '+905321234501', 'Pamuk', 'kedi', (date_trunc('week', now() AT TIME ZONE 'Europe/Istanbul') + interval '371 days 10 hours') AT TIME ZONE 'Europe/Istanbul', true, 'iptal');")
@@ -208,6 +212,7 @@ try {
         'bildirimleri okuma'                   = @('RED',  'SELECT count(*) FROM klinik.bildirimler;')
         'e-posta izinli mi sorgusu'            = @('RED',  "SELECT klinik.eposta_izinli_mi('x@ornek.test');")
         'sohbet kaydini okuma'                 = @('RED',  'SELECT count(*) FROM agent.sohbet_kaydi;')
+        'klinik ekrani fonksiyonunu cagirma'   = @('RED',  "SELECT personel.calistir('x', '{}');")
         'sohbet kaydini silme'                 = @('RED',  'DELETE FROM agent.sohbet_kaydi;')
         'kotayi sifirlama'                     = @('RED',  'DELETE FROM agent.kullanim;')
         'deneme sayacini sifirlama'            = @('RED',  'DELETE FROM agent.basarisiz_deneme;')
@@ -228,6 +233,23 @@ try {
     }
     $hata += Test-Yetkiler $agentDenemeler $cfg['AGENT_DB_USER'] $agentPass $db
 
+    Write-Host "== Klinik ekrani kullanicisi (klinik_personel): tek fonksiyon =="
+    $personelDenemeler = [ordered]@{
+        'randevu tablosunu okuma'              = @('RED',  'SELECT count(*) FROM klinik.randevular;')
+        'randevuyu dogrudan iptal etme'        = @('RED',  "UPDATE klinik.randevular SET durum = 'iptal' WHERE false;")
+        'randevuyu silme'                      = @('RED',  'DELETE FROM klinik.randevular WHERE false;')
+        'islem kaydini okuma'                  = @('RED',  'SELECT count(*) FROM personel.islem_kaydi;')
+        'islem kaydini silme'                  = @('RED',  'DELETE FROM personel.islem_kaydi;')
+        'ic fonksiyonu cagirma (iptal)'        = @('RED',  "SELECT personel._iptal('x', gen_random_uuid());")
+        'sohbet kaydini okuma'                 = @('RED',  'SELECT count(*) FROM agent.sohbet_kaydi;')
+        'bildirimleri okuma'                   = @('RED',  'SELECT count(*) FROM klinik.bildirimler;')
+        'n8n credentials tablosunu okuma'      = @('RED',  'SELECT count(*) FROM public.credentials_entity;')
+        'personel semasinda fonksiyon yazma'   = @('RED',  "CREATE FUNCTION personel.x() RETURNS int LANGUAGE sql AS 'SELECT 1';")
+        'gecici tablo olusturma'               = @('RED',  'CREATE TEMP TABLE x (a int);')
+        'haftalik liste (fonksiyonla)'         = @('IZIN', "SELECT personel.calistir('deneme', '{""islem"":""liste"",""bas"":""$(Get-Date -Format yyyy-MM-dd)""}');")
+    }
+    $hata += Test-Yetkiler $personelDenemeler $cfg['PERSONEL_DB_USER'] $personelPass $db
+
 
     Write-Host "== Baglanti testleri =="
     $baglanti = @(
@@ -237,6 +259,7 @@ try {
         @{ Ad = 'klinik_agent yanlis sifreyle';           U = $cfg['AGENT_DB_USER'];          P = 'yanlis-sifre-123';                   D = $db;        Beklenen = $false },
         @{ Ad = 'klinik_agent baska veritabanina';        U = $cfg['AGENT_DB_USER'];          P = $agentPass;                           D = 'postgres'; Beklenen = $false },
         @{ Ad = 'klinik_agent kendi veritabanina';        U = $cfg['AGENT_DB_USER'];          P = $agentPass;                           D = $db;        Beklenen = $true },
+        @{ Ad = 'klinik_personel baska veritabanina';     U = $cfg['PERSONEL_DB_USER'];       P = $personelPass;                        D = 'postgres'; Beklenen = $false },
         @{ Ad = 'n8n_app kendi veritabanina (n8n calissin)'; U = $cfg['POSTGRES_NON_ROOT_USER']; P = $cfg['POSTGRES_NON_ROOT_PASSWORD']; D = $db;   Beklenen = $true }
     )
     foreach ($b in $baglanti) {

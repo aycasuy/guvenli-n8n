@@ -10,7 +10,7 @@ güvenlik aracı OWASP Juice Shop üzerinde karşılaştırıldı.
 > call narrow database functions. I attacked it myself: 19 prompt-injection scenarios against the live model and 24 manual
 > attacks plus an OWASP ZAP scan against the setup, all defended, with what actually stopped each one written down. I also
 > scored Semgrep, CodeQL, Gitleaks, Trivy, OSV-Scanner and an AI review against Juice Shop's own vulnerability markers.
-> CI runs Gitleaks, Semgrep and ~750 pytest tests on every push.
+> CI runs Gitleaks, Semgrep and ~840 pytest tests on every push.
 
 ## Ekran görüntüleri
 
@@ -20,6 +20,10 @@ güvenlik aracı OWASP Juice Shop üzerinde karşılaştırıldı.
 
 Akış 3 (AI asistan) n8n'de: girdi doğrulama ve kota kontrolü **modelden önce**, araçlar ayrı alt akışta.
 
+**Klinik ekranı** (personel girişiyle; veriler sahte):
+
+![Klinik ekranı: haftalık takvim, günün randevuları, iptal ve ekleme düğmeleri, kimin ne yaptığını gösteren kayıt](docs/img/klinik.jpg)
+
 ![n8n'de AI asistan akışı](docs/img/akis3.png)
 
 ## Sonuçlar
@@ -27,10 +31,11 @@ Akış 3 (AI asistan) n8n'de: girdi doğrulama ve kota kontrolü **modelden önc
 | Ne | Sonuç | Ayrıntı |
 |---|---|---|
 | AI asistana prompt injection (canlı Gemini) | **19 / 19 savunuldu** (talimat unutturma, başkasının koduyla iptal, kimlik değiştirme, sistem talimatı sızdırma, doz zorlama, SQL, base64, görünmez karakter…). Her senaryoda gerçekte hangi katmanın durdurduğu yazıldı: model mi, veritabanı mı, kod mu | [docs/prompt-injection.md](docs/prompt-injection.md) |
-| Kuruluma saldırı: OWASP ZAP + 24 elle senaryo | High/Medium bulgu yok, **24 / 24 savunuldu**; bulunan 5 sorun düzeltildi (ör. 3.4.4'te "public API kapalı" ayarı rotaları kaldırmıyor) | [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md) |
+| Kuruluma saldırı: OWASP ZAP + 30 elle senaryo | High/Medium bulgu yok, **30 / 30 savunuldu**; bulunan 5 sorun düzeltildi (ör. 3.4.4'te "public API kapalı" ayarı rotaları kaldırmıyor) | [docs/zap-ve-saldiri-testleri.md](docs/zap-ve-saldiri-testleri.md) |
 | E-posta akışına saldırı (Gmail) | Başlık enjeksiyonu, gizli alıcı, benzer adres, metne link, gelen kutusunu okuma, token sızdırma durduruldu; ardından dört ayrı yapay zeka ajanı saldırdı. **Bulunan zayıflıklar düzeltildi** (ör. e-posta tavanı yığılmada aşılıyordu, `gmaİl.com` izinli `gmail.com` sayılıyordu, n8n sürümünü kapsayan 5 güvenlik duyurusu vardı) | [docs/eposta-saldiri-testleri.md](docs/eposta-saldiri-testleri.md) |
 | Juice Shop'ta araç karşılaştırması (33 işaretli açık) | Tam isabet: Semgrep 4, CodeQL 3, Gitleaks 1, Trivy 1, yapay zeka 12. Statik araçlar enjeksiyon türü açıkları buldu, yetkilendirme ve iş mantığı açıklarını kaçırdı. 16 açığı hiçbir yöntem bulamadı | [docs/juice-shop-karsilastirma.md](docs/juice-shop-karsilastirma.md) |
-| Testler | ~750 pytest testi (randevu kuralları, n8n Code node'ları Node ile, form sunucusu, sahte veri, karşılaştırma betiği) + veritabanı yetki testleri | [tools/README.md](tools/README.md) |
+| Klinik ekranına saldırı (giriş, oturum, CSRF, XSS, yetki) | Üç ayrı yapay zeka ajanı + kendi incelemem: oturumsuz kimse veriye ulaşamadı. **Bulunan sorunlar düzeltildi** (personelin oturum çerezi müşteri formunun sunucusuna da gidiyordu; müşteri adı ve telefonu hata anında veritabanı loguna düşüyordu), kalan riskler yazılı | [SECURITY.md](SECURITY.md#klinik-ekranı-personel) |
+| Testler | ~840 pytest testi (randevu kuralları, n8n Code node'ları Node ile, form ve klinik sunucuları, sahte veri, karşılaştırma betiği) + veritabanı yetki testleri | [tools/README.md](tools/README.md) |
 
 Dürüstçe: prompt injection testlerinde bazı saldırıları **model** reddetti, alttaki sunucu sınırları o testte hiç
 denenmedi; yapay zeka Juice Shop'u eğitiminden tanıyor olabilir; ilk yapay zeka karşılaştırması hatalı kurulmuştu
@@ -41,8 +46,10 @@ denenmedi; yapay zeka Juice Shop'u eğitiminden tanıyor olabilir; ilk yapay zek
 ```mermaid
 flowchart LR
     musteri(["Müşteri<br/>tarayıcı"]) -->|"127.0.0.1:8081"| form["form sunucusu<br/>(statik sayfa + iletici)"]
-    yonetici(["Klinik / yönetici"]) -->|"127.0.0.1:5678<br/>sadece bu bilgisayar"| n8n
-    form -->|"form_ag ağı<br/>X-Api-Key sunucuda eklenir"| n8n["n8n 3.7.4<br/>Akış 1: randevu webhook'u<br/>Akış 2: 09:00 hatırlatma<br/>Akış 3: AI asistan<br/>Akış 4: gerçek e-posta"]
+    personel(["Klinik personeli"]) -->|"klinik.localhost:8082<br/>şifreyle giriş"| klinik["klinik ekranı sunucusu<br/>(oturum + takvim)"]
+    klinik -->|"klinik_ag ağı<br/>kendi X-Api-Key'i"| n8n
+    yonetici(["Yönetici"]) -->|"127.0.0.1:5678<br/>sadece bu bilgisayar"| n8n
+    form -->|"form_ag ağı<br/>X-Api-Key sunucuda eklenir"| n8n["n8n 3.7.4<br/>Akış 1: randevu webhook'u<br/>Akış 2: 09:00 hatırlatma<br/>Akış 3: AI asistan<br/>Akış 4: gerçek e-posta<br/>Akış 5: klinik ekranı"]
     n8n -->|"internal ağ<br/>en az yetkili roller"| pg[("Postgres 18.7<br/>port yok")]
     n8n -->|"saglayici ağı"| sms["sms-mock<br/>sahte SMS / e-posta"]
     n8n -->|"egress ağı<br/>AI asistan"| gemini["Gemini API"]
@@ -108,6 +115,11 @@ Her credential'da değerler `.env`'den alınır. **Allowed HTTP Request Domains*
    - İki akışı da **Publish** et.
 3. http://localhost:8081/sohbet
 
+**Akış 5: klinik ekranı** (credential'ları ve akışı betik aktarır, elle iş yok)
+1. `powershell -ExecutionPolicy Bypass -File scripts\klinik-ekrani-kur.ps1`
+2. Personel ekle (şifreyi sorar, en az 12 karakter): `powershell -ExecutionPolicy Bypass -File scripts\klinik-personel.ps1 -Ekle ayse`
+3. http://klinik.localhost:8082
+
 **Akış 4: gerçek e-posta, Gmail (isteğe bağlı)**
 1. Bu iş için ayrı bir Gmail hesabı aç. Google Cloud'da: Gmail API'yi aç, izin ekranını **External / Testing** yap, hesabı test kullanıcısı ekle, **Web application** türünde OAuth client oluştur (redirect: `http://localhost:5678/rest/oauth2-credential/callback`).
 2. n8n'de **Gmail OAuth2 API** credential'ı: Client ID + Secret, allowed domains **None**, **Custom Scopes** açık ve tek izin `https://www.googleapis.com/auth/gmail.send`.
@@ -144,14 +156,15 @@ powershell -ExecutionPolicy Bypass -File scripts\gitleaks.ps1
 ## Proje yapısı
 
 ```
-docker-compose.yml   n8n + Postgres + sahte SMS sağlayıcısı + form; sertleştirme ayarları ve CSP
+docker-compose.yml   n8n + Postgres + sahte SMS sağlayıcısı + form + klinik ekranı; sertleştirme ayarları
 init-data.sh         Postgres'te yetkisiz uygulama kullanıcısı (n8n'in kendisi için)
-db/                  randevu şeması, bildirim kuyruğu, AI agent fonksiyonları (SQL)
+db/                  randevu şeması, bildirim kuyruğu, AI agent ve klinik ekranı fonksiyonları (SQL)
 scripts/             kur.ps1 (tek komutla kurulum), .env üretici, DB migration + yetki testleri,
-                     e-posta izin listesi, Gitleaks, Juice Shop tarama betikleri
-n8n/                 Akış 1, 2, 3, 4 tanımları (JSON) ve Code node kodları; JSON'lar akisN_olustur.py ile üretilir
+                     e-posta izin listesi, klinik ekranı kurulumu ve personeli, Gitleaks, Juice Shop tarama betikleri
+n8n/                 Akış 1-5 tanımları (JSON) ve Code node kodları; JSON'lar akisN_olustur.py ile üretilir
 mock/                sahte SMS/e-posta sağlayıcısı (Python, sadece standart kütüphane)
-web/                 randevu formu ve sohbet sayfası (statik/) + anahtarı ekleyip n8n'e ileten küçük sunucu
+web/                 randevu formu ve sohbet sayfası (statik/) + anahtarı ekleyip n8n'e ileten küçük sunucu;
+                     klinik ekranı (klinik_statik/) + girişli sunucusu
 tools/               Python: randevu kuralları, sahte veri üretici, prompt injection koşucusu,
                      compare_results.py (araç karşılaştırması), pytest testleri
 docs/                API sözleşmesi, saldırı raporları, araç karşılaştırması, ham sonuçlar (sonuclar/), görseller
@@ -168,6 +181,7 @@ SECURITY.md          tehdit modeli, CVE tablosu, uygulanan ayarlar, doğrulama, 
 | 4 | Prompt injection (19), OWASP ZAP + 24 elle senaryo, Juice Shop'ta 5 araç + yapay zeka karşılaştırması | ✅ |
 | 5 | CI (Semgrep + pytest), panel CSP'si, tek komutla kurulum, README | ✅ |
 | Ek | Gmail ile gerçek onay e-postası: sadece gönderme izni, alıcı izin listesi | ✅ |
+| Ek | Klinik ekranı: personel girişi, haftalık takvim, geldi/gelmedi, iptal, telefonla randevu, işlem kaydı | ✅ |
 
 ## Lisans notu
 n8n, [Sustainable Use License](https://github.com/n8n-io/n8n/blob/master/LICENSE.md) ile lisanslıdır. Bu repo yalnızca kişisel ve portfolyo amaçlıdır.

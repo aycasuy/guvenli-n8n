@@ -10,6 +10,9 @@ services:
     # Sabit sürüm: "latest" beklenmedik major yükseltme yapabilir.
     image: postgres:18.7-alpine
     restart: unless-stopped
+    # Hatalı sorgunun metni ve satır içeriği (müşteri adı, telefonu) konteyner loguna yazılmasın.
+    command: ["postgres", "-c", "log_min_error_statement=panic", "-c", "log_error_verbosity=terse"]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -113,7 +116,7 @@ services:
       N8N_CONTENT_SECURITY_POLICY: "default-src 'self'; script-src <nonce> 'strict-dynamic' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws://localhost:5678 https://api.n8n.io; worker-src 'self' blob:; frame-src 'self'; frame-ancestors 'self'; form-action 'self'; object-src 'none'; base-uri 'none'"
     volumes:
       - n8n_data:/home/node/.n8n
-    networks: [internal, egress, saglayici, form_ag]
+    networks: [internal, egress, saglayici, form_ag, klinik_ag]
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -188,6 +191,42 @@ services:
       retries: 3
     depends_on: [n8n]
 
+  # Klinik ekranı: personelin randevu takvimi. Müşteri formundan AYRI sunucu, port ve ağ:
+  # formdaki bir açık bütün müşterilerin adını ve telefonunu gösteren ekrana ulaşmasın.
+  klinik:
+    image: python:3.15.2-alpine
+    restart: unless-stopped
+    command: ["python", "-I", "/app/klinik_sunucu.py"]
+    environment:
+      # Boş olabilir: ekran açılır ama kimse giriş yapamaz (scripts\klinik-ekrani-kur.ps1 doldurur).
+      KLINIK_EKRAN_TOKEN: ${KLINIK_EKRAN_TOKEN:-}
+      KLINIK_PERSONEL: ${KLINIK_PERSONEL:-}
+      N8N_KLINIK_URL: http://n8n:5678/webhook/klinik
+      KLINIK_KOKEN: http://klinik.localhost:8082
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./web/klinik_sunucu.py:/app/klinik_sunucu.py:ro
+      - ./web/form_sunucu.py:/app/form_sunucu.py:ro
+      - ./web/klinik_statik:/app/klinik_statik:ro
+    ports:
+      - "127.0.0.1:8082:8080"
+    networks: [klinik_ag]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # scrypt her giriş denemesinde ~16 MB kullanır; sunucu bunları tek tek hesaplar.
+    mem_limit: 96m
+    memswap_limit: 96m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/saglik', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    depends_on: [n8n]
+
 networks:
   # internal: dış dünyaya çıkışı olmayan ağ (Postgres burada izole).
   internal:
@@ -199,6 +238,8 @@ networks:
     internal: true
   # form_ag: sadece n8n ve form.
   form_ag:
+  # klinik_ag: sadece n8n ve klinik ekranı.
+  klinik_ag:
 
 volumes:
   db_data:

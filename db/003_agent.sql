@@ -158,7 +158,8 @@ BEGIN
         v_kod := replace(replace(v_kod, ' ', ''), '-', '');
         SELECT r.id INTO v_id FROM klinik.randevular r
          WHERE r.kisa_kod = v_kod AND r.telefon = p_telefon
-           AND r.durum = 'aktif' AND r.randevu_zamani > now();
+           -- katilim (db/005): klinik "geldi" dediyse müşteri artık sohbetten iptal edip erteleyemez.
+           AND r.durum = 'aktif' AND r.katilim IS NULL AND r.randevu_zamani > now();
     END IF;
     RETURN v_id;
 END;
@@ -209,7 +210,7 @@ BEGIN
     v_id := agent._randevu_bul(p_telefon, p_takip_kodu);
     -- Koşullar UPDATE'te tekrar: aynı anda iki iptal gelirse ikincisi satırı iptal görür.
     UPDATE klinik.randevular SET durum = 'iptal'
-    WHERE id = v_id AND durum = 'aktif' AND randevu_zamani > now()
+    WHERE id = v_id AND durum = 'aktif' AND katilim IS NULL AND randevu_zamani > now()
     RETURNING randevu_zamani INTO v_zaman;
     IF v_zaman IS NULL THEN
         PERFORM agent._basarisiz(p_telefon);
@@ -245,7 +246,7 @@ BEGIN
 
     v_eski_id := agent._randevu_bul(p_telefon, p_takip_kodu);
     SELECT * INTO v_eski FROM klinik.randevular
-    WHERE id = v_eski_id AND durum = 'aktif' AND randevu_zamani > now()
+    WHERE id = v_eski_id AND durum = 'aktif' AND katilim IS NULL AND randevu_zamani > now()
     FOR UPDATE;
     IF NOT FOUND THEN
         PERFORM agent._basarisiz(p_telefon);

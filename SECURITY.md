@@ -138,7 +138,7 @@ Kaynak: [`db/001_klinik_randevular.sql`](db/001_klinik_randevular.sql). Kurulum:
 - **Kendi şifresini değiştirme:** `klinik_app` kendi şifresini değiştirebilir (Postgres'te her rol yapabilir). SQL injection ile n8n'in bağlantısı kilitlenebilir; bu bir hizmet kesintisi riskidir. Asıl savunma, akışlarda SQL injection olmamasıdır (parametreli sorgular, Hafta 2 akışları).
 - **Saat dilimi farkı:** Python sabit UTC+3 kullanıyor, veritabanı `Europe/Istanbul`. Türkiye yaz saatine dönerse ikisi ayrışır.
 
-**Doğrulama:** `scripts\db-migrate.ps1` her çalıştığında 31 testi (27 yetki + 4 bağlantı) **otomatik** çalıştırır ve beklenmeyen bir sonuçta hata koduyla çıkar. Testlerin tamamı `BEGIN … ROLLBACK` içinde çalışır; yetki yanlışlıkla açılmış olsa bile kalıcı değişiklik olmaz.
+**Doğrulama:** `scripts\db-migrate.ps1` her çalıştığında 84 testi (76 yetki + 8 bağlantı) **otomatik** çalıştırır ve beklenmeyen bir sonuçta hata koduyla çıkar. Testlerin tamamı `BEGIN … ROLLBACK` içinde çalışır; yetki yanlışlıkla açılmış olsa bile kalıcı değişiklik olmaz.
 - Testin gerçekten hata yakaladığı da doğrulandı: `GRANT DELETE` elle verildiğinde test "beklenen=RED gelen=IZIN" deyip başarısız oldu. (Migration'a "önce sıfırla" adımı bu deneme sonucunda eklendi.)
 
 | Test (`klinik_app` olarak) | Beklenen | Sonuç (2026-12-07) |
@@ -300,6 +300,43 @@ Tarayıcı ──(aynı köken, anahtarsız)──► form sunucusu :8081 ──
 - **Form konteyneri n8n'in tamamını görür:** Sadece webhook'u değil, panel ve giriş adresini de görür. Konteyner ele geçirilirse saldırgan n8n giriş ekranına ulaşır (şifre + 2FA gerekir). Tam çözüm, önüne sadece `/webhook/randevu` yolunu geçiren bir ters vekil (reverse proxy) koymak.
 - **Pazar günü formda seçilebiliyor:** Sunucu `MESAI_DISI` ile reddeder ve mesaj gösterilir. Dolu saatler de formda görünmüyor; bu Hafta 3'teki "boş saatleri sorgula" aracıyla gelecek.
 - **HTTP (TLS yok):** Sadece localhost'ta kabul edilebilir.
+
+### Klinik ekranı (personel)
+Sunucu: [`web/klinik_sunucu.py`](web/klinik_sunucu.py). Sayfa: [`web/klinik_statik/`](web/klinik_statik/). Veritabanı: [`db/005_klinik_ekrani.sql`](db/005_klinik_ekrani.sql). Adres: http://klinik.localhost:8082 (sadece bu bilgisayar).
+
+Projenin en hassas parçası: bütün müşterilerin adını ve telefonunu gösterir. Bu yüzden müşteri formundan ayrı sunucu, ağ, webhook anahtarı ve veritabanı kullanıcısı var.
+
+- **Giriş:** Şifre saklanmaz, `.env`'de scrypt özeti durur. Kullanıcı adı başına 5, toplam 20 yanlış denemede giriş 5 dakika kapanır; deneme baştan yanlış sayıldığı için paralel istekler sınırı birlikte geçemez. Bilinmeyen kullanıcıda da aynı hesap yapılır, yanıt aynıdır.
+- **Oturum:** 256 bit rastgele çerez (`HttpOnly`, `SameSite=Strict`), sunucuda sadece özeti. 30 dakika işlem yapılmazsa ya da 10 saatte biter; ekranın kendi yenilenmesi süreyi uzatmaz.
+- **Neden `klinik.localhost`:** Çerezler porta göre ayrılmaz. Ekran `localhost:8082`'de olsaydı oturum çerezi `localhost:8081`'deki müşteri formunun sunucusuna da giderdi. Tarayıcıda denendi: `localhost`'un kontrol çerezi başka porta gitti, klinik çerezi gitmedi.
+- **CSRF ve DNS rebinding:** Her POST'ta `Origin` ve `Host` tam eşleşmeli.
+- **En az yetki:** `klinik_personel` hiçbir tabloyu okuyamaz, tek bir fonksiyon çağırabilir. Bir istekte en fazla 7 gün döner. Silme, ad ya da telefon değiştirme yok.
+- **İşlem kaydı:** Giriş, bakılan hafta, ekleme, iptal, geldi/gelmedi; kim, ne zaman, hangi randevu kodu. Kullanıcı adı oturumdan gelir, tarayıcıdan değil. Kaydedilemeyen giriş açılmaz. Müşteri adı ve telefonu kayda ve loglara yazılmaz; n8n bu akışın çalıştırmalarını saklamaz.
+
+**Saldırı testi (2026-12-22):** üç ayrı yapay zeka ajanı ve kendi incelemem. İlk ajanın bulguları düzeltildikten sonra, önceki bulguları ve bu belgeyi görmeyen iki ajan daha saldırdı: biri ekrana (açık bulamadı), biri veritabanı, n8n, Docker ve betiklere. Bağımsız bir sızma testi değildir.
+
+| Bulgu | Önem | Durum |
+|---|---|---|
+| Oturum çerezi müşteri formunun sunucusuna da gidiyordu; form ele geçirilse personel oturumu çalınabilirdi (kendi incelemem) | Orta | Düzeltildi: ayrı ad (`klinik.localhost`) |
+| Yarım vekil karakter (`\ud800`) yanıt vermeden bağlantıyı koparıyor, `1e400` 502 veriyordu | Düşük | Düzeltildi: 400, testi var |
+| UTF-8 konsolda `klinik-personel.ps1` şifrenin başına görünmez BOM ekliyordu: "eklendi" diyor, hesapla girilemiyordu | Orta (erişim) | Düzeltildi, aynı konsol durumunda giriş denendi |
+| Hatalı sorgu, müşteri adı ve telefonuyla Postgres konteyner loguna yazılıyordu | Düşük | Düzeltildi: `log_min_error_statement=panic`, `log_error_verbosity=terse`, log boyutu sınırlı |
+| Kimin hangi haftaya baktığı kaydedilmiyordu | Düşük | Düzeltildi: `goruntule` kaydı (hafta başına saatte bir), 1 yıldan eskisi okunamaz |
+| Klinik "geldi" dedikten sonra müşteri sohbetten iptal edip erteleyebiliyordu | Düşük | Düzeltildi (`db/003`) |
+| Olmayan bir adla `-Sil` "silindi" diyordu; ayrılan personelin hesabı açık kalabilirdi | Düşük | Düzeltildi: hata verir |
+| Hatırlatma gönderilmek üzere alındıktan sonra iptal edilen randevunun hatırlatması yine gider | Düşük | Kabul edildi: pencere kısa; personel iptalde müşteriyi arıyor |
+| `.env`'i bu bilgisayardaki diğer Windows hesapları okuyabilir | Düşük | Kabul edildi: tek kullanıcılı bilgisayar. Başka hesap varsa dosya izni daraltılmalı |
+| Bu bilgisayardaki bir program 16 boş bağlantı açıp ekranı kilitleyebilir | Düşük | Kabul edildi: port sadece `127.0.0.1`'de; bağlantılar en geç 20 saniyede kapanır |
+| Kullanıcı adını bilen biri 5 yanlış denemeyle o hesabı, 20 denemeyle bütün girişleri 5 dakika kapatabilir | Düşük | Kabul edildi: şifre denemeyi durdurmanın bedeli; açık oturumlar etkilenmez |
+
+Dayananlar: anahtarsız webhook, yabancı köken, uydurma/eski çerez, oturum sabitleme, formdan girilen HTML ve SQL, aynı saate eşzamanlı iki ekleme, veritabanı rolüyle tablo okuma.
+
+**Kalan riskler:**
+- **İki aşamalı doğrulama yok, HTTPS yok:** Bu haliyle sadece aynı bilgisayarda kullanılır. Ağa açılacaksa HTTPS, `Secure` çerez ve ikinci doğrulama adımı şart.
+- **Bütün personel aynı yetkide.** Personel bütün takvimi hafta hafta okuyabilir; hangi haftaya baktığı kaydedilir ama engellenmez.
+- **`klinik_personel` veritabanı şifresini ya da webhook anahtarını ele geçiren** biri başka kullanıcı adıyla kayıt yazdırabilir. İkisi de sadece `.env`, n8n ve (anahtar) klinik konteynerinde.
+- **Klinik konteyneri n8n'in panelini görür ve internete çıkabilir** (formdaki sınırın aynısı).
+- **Bildirim yok:** Personel iptal ederse müşteriye mesaj gitmez; ekran telefonla haber verilmesini söyler.
 
 ### Akış 3: AI randevu asistanı (Hafta 3)
 Dosyalar: [`n8n/akis3_olustur.py`](n8n/akis3_olustur.py) (iki akışı üretir), [`db/003_agent.sql`](db/003_agent.sql), sohbet sayfası [`web/statik/sohbet.html`](web/statik/sohbet.html).

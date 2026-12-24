@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Klinik Ekranı - Demo Veteriner Kliniği</title>
+  <link rel="stylesheet" href="/klinik.css">
+  <script src="/klinik.js" defer></script>
+</head>
+<body>
+  <!-- JavaScript çalışmazsa her şey gizli kalır: form tarayıcının kendi yoluyla (şifre adreste) gönderilemez. -->
+  <main id="giris" hidden>
+    <form id="giris-formu" class="kart giris-kart" novalidate>
+      <h1>Klinik Ekranı</h1>
+      <p class="soluk">Demo Veteriner Kliniği, personel girişi</p>
+      <label for="kullanici">Kullanıcı adı</label>
+      <input id="kullanici" name="kullanici" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required>
+      <label for="sifre">Şifre</label>
+      <input id="sifre" name="sifre" type="password" autocomplete="current-password" maxlength="128" required>
+      <button type="submit" class="ana">Giriş yap</button>
+      <p id="giris-hata" class="hata" role="alert" hidden></p>
+    </form>
+  </main>
+
+  <div id="ekran" hidden>
+    <header>
+      <strong>Klinik Ekranı</strong>
+      <span id="yenilendi" class="soluk"></span>
+      <span class="bosluk"></span>
+      <span id="kim"></span>
+      <button type="button" id="cikis">Çıkış</button>
+    </header>
+
+    <main>
+      <div class="ust">
+        <div class="gezinme">
+          <button type="button" id="onceki" aria-label="Önceki hafta">‹</button>
+          <button type="button" id="bugun">Bugün</button>
+          <button type="button" id="sonraki" aria-label="Sonraki hafta">›</button>
+        </div>
+        <button type="button" id="ekle-ac" class="ana">Randevu ekle</button>
+      </div>
+      <div id="hafta" class="hafta" role="group" aria-label="Gün seç"></div>
+      <p id="uyari" class="hata" role="alert" hidden></p>
+
+      <div class="iki">
+        <section class="kart">
+          <h2 id="gun-baslik"></h2>
+          <p id="gun-ozet" class="soluk"></p>
+          <ol id="saatler"></ol>
+        </section>
+        <aside class="kart">
+          <h2>Son işlemler</h2>
+          <ul id="islemler"></ul>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="ekle">
+    <form id="ekle-formu" novalidate>
+      <h2>Randevu ekle</h2>
+      <p id="ekle-zaman" class="soluk"></p>
+      <div class="yan">
+        <div><label for="e-tarih">Tarih</label><input id="e-tarih" name="tarih" type="date" required></div>
+        <div><label for="e-saat">Saat</label><select id="e-saat" name="saat" required></select></div>
+      </div>
+      <label for="e-sahip">Müşterinin adı soyadı</label>
+      <input id="e-sahip" name="sahip_adi" maxlength="60" required>
+      <label for="e-telefon">Cep telefonu</label>
+      <input id="e-telefon" name="telefon" inputmode="tel" maxlength="20" placeholder="0532 123 45 67" required>
+      <div class="yan">
+        <div><label for="e-hayvan">Hayvanın adı</label><input id="e-hayvan" name="hayvan_adi" maxlength="40" required></div>
+        <div>
+          <label for="e-tur">Türü</label>
+          <select id="e-tur" name="hayvan_turu" required>
+            <option value="">Seçin</option>
+            <option value="kedi">Kedi</option>
+            <option value="kopek">Köpek</option>
+            <option value="kus">Kuş</option>
+            <option value="tavsan">Tavşan</option>
+            <option value="diger">Diğer</option>
+          </select>
+        </div>
+      </div>
+      <label for="e-sebep">Ziyaret sebebi <span class="soluk">(isteğe bağlı)</span></label>
+      <input id="e-sebep" name="sebep" maxlength="200">
+      <label class="onay"><input id="e-onay" name="kvkk_onay" type="checkbox"> Müşteriye KVKK bilgisi verildi, onayı alındı.</label>
+      <p id="ekle-hata" class="hata" role="alert" hidden></p>
+      <div class="dugmeler">
+        <button type="button" id="ekle-vazgec">Vazgeç</button>
+        <button type="submit" class="ana">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="iptal">
+    <h2>Randevu iptal edilsin mi?</h2>
+    <p id="iptal-bilgi"></p>
+    <p class="soluk">Müşteriye otomatik mesaj gitmez, telefonla haber verin. İptal geri alınamaz.</p>
+    <div class="dugmeler">
+      <button type="button" id="iptal-vazgec">Vazgeç</button>
+      <button type="button" id="iptal-onayla" class="tehlike">Randevuyu iptal et</button>
+    </div>
+  </dialog>
+</body>
+</html>

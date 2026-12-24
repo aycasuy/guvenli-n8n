@@ -51,7 +51,7 @@ class SahteN8n:
 
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.srv.daemon_threads = True
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        threading.Thread(target=self.srv.serve_forever, args=(0.02,), daemon=True).start()
         self.url = f"http://127.0.0.1:{self.srv.server_address[1]}/webhook/randevu"
 
 
